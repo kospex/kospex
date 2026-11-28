@@ -796,8 +796,8 @@ class KospexQuery:
         """The rows repos() returns, with the per-author figures from developer_stats.
 
         Committers are not in developer_stats, so they are counted from commits,
-        which also decides which repos are listed. Only correct while
-        developer_stats_coverage() reports no gaps.
+        which also decides which repos are listed. A repo whose stats are missing
+        or out of date has its other figures read from commits too.
         """
         where, params = "", []
         if org_key:
@@ -815,13 +815,17 @@ class KospexQuery:
             ORDER BY _repo_id""",
             params,
         ))
+        scope = {key: value for key, value in
+                 (("org_key", org_key), ("server", server)) if value}
+        source, source_params = self._developer_source(
+            scope, True, "author_email", None, datetime.now(timezone.utc))
         # last_commit is always UTC 'Z' text, so MAX over strings is MAX over time
         stats = {row["_repo_id"]: row for row in self.kospex_db.query(
-            f"""SELECT _repo_id, SUM(total_commits) AS commits,
-            COUNT(author_email) AS authors, MAX(last_commit) AS last_commit
-            FROM {KospexSchema.TBL_DEVELOPER_STATS}
-            WHERE stat_type = 'ALL_TIME'
-            GROUP BY _repo_id"""
+            f"""WITH source AS ({source})
+            SELECT repo AS _repo_id, SUM(commits) AS commits,
+            COUNT(NULLIF(email, '')) AS authors, MAX(last_commit) AS last_commit
+            FROM source GROUP BY repo""",
+            source_params,
         )}
         for row in data:
             row.update(stats.get(row["_repo_id"], {}))
@@ -833,12 +837,19 @@ class KospexQuery:
         """{repo_id: authors with a commit in the last 'days'}, from developer_stats.
 
         Counts last_commit against a cutoff taken now. commits_last_90_days is
-        as of when the row was built, so it is not used.
+        as of when the row was built, so it is not used. A repo whose stats are
+        missing or out of date is counted from commits. A repo with nobody
+        active is left out.
         """
-        sql = f"""SELECT _repo_id, COUNT(author_email) FROM {KospexSchema.TBL_DEVELOPER_STATS}
-            WHERE stat_type = 'ALL_TIME' AND julianday(last_commit) > julianday(?)
-            GROUP BY _repo_id"""
-        return dict(self.kospex_db.execute(sql, [KospexUtils.days_ago_iso_date(days)]).fetchall())
+        source, params = self._developer_source(
+            {}, True, "author_email", None, datetime.now(timezone.utc))
+        sql = f"""WITH source AS ({source})
+            SELECT repo, COUNT(NULLIF(email, '')) FROM source
+            WHERE julianday(last_commit) > julianday(?)
+            GROUP BY repo"""
+        found = self.kospex_db.execute(
+            sql, params + [KospexUtils.days_ago_iso_date(days)]).fetchall()
+        return {repo: count for repo, count in found if count}
 
     def orgs(self):
         """Provide a summary of the known orgs."""

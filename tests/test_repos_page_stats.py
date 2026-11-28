@@ -157,12 +157,23 @@ def test_the_page_reads_developer_stats(kweb, monkeypatch, query, scope):
     "DELETE FROM developer_stats WHERE _repo_id = 'github.com~acme~web'",
     "UPDATE developer_stats SET last_authored = NULL WHERE _repo_id = 'github.com~acme~web'",
 ], ids=["repo without stats", "repo not rebuilt"])
-def test_the_page_falls_back_to_commits_when_stats_have_gaps(db, kweb, monkeypatch, gap):
+def test_a_gap_repo_is_read_from_commits_and_the_rest_from_stats(db, kweb, monkeypatch, gap):
+    kq = KospexQuery(kospex_db=db)
+    expected = {r["_repo_id"]: r for r in kq.repos()}
+    active = kq.active_devs_from_stats()
     db.execute(gap)
+    # Proof the other repos still come from developer_stats
+    db.execute("UPDATE developer_stats SET total_commits = 1000 "
+               "WHERE _repo_id = 'github.com~acme~api' AND author_email = 'old@example.com'")
     db.conn.commit()
-    expected = KospexQuery().repos()
-    _forbid(monkeypatch, "repo_summaries", "developer_statuses", "active_devs_from_stats")
+    _forbid(monkeypatch, "repos", "developers", "active_devs")
 
-    context = _page(kweb)
+    rows = {r["_repo_id"]: r for r in _page(kweb)["data"]}
 
-    assert [r["commits"] for r in context["data"]] == [r["commits"] for r in expected]
+    assert set(rows) == set(expected)
+    web = "github.com~acme~web"
+    for column in ("commits", "authors", "committers", "last_commit", "status"):
+        assert rows[web][column] == expected[web][column], column
+    assert rows["github.com~acme~api"]["commits"] == 1000 + 3  # old, then dev 2 + tz 1
+    assert {k: v["active_devs"] for k, v in rows.items()} == {
+        k: active.get(k, 0) for k in expected}

@@ -954,22 +954,17 @@ def syncs_run(request: Request, run_id: str):
 def _repos_page_figures(kospex, org_key, server):
     """(repo rows, {repo_id: active developers}, developers) for /repos/.
 
-    Read from developer_stats, or from commits while any repo's stats are
-    missing or out of date (see developer_stats_coverage()). Both methods of
-    each pair take the same arguments and give rows the page reads alike.
+    Read from developer_stats, and from commits for the repos whose stats are
+    missing or out of date.
     """
     scope = {"org_key": org_key, "server": server}
-    if any(kospex.developer_stats_coverage().values()):
-        repos_name, devs_name, active_name = "repos", "developers", "active_devs"
-    else:
-        repos_name, devs_name, active_name = (
-            "repo_summaries", "developer_statuses", "active_devs_from_stats")
-
     rows = cached_query(
-        repos_name, lambda: getattr(kospex, repos_name)(**scope), **scope)
-    active_devs = cached_query(active_name, getattr(kospex, active_name))
+        "repo_summaries", lambda: kospex.repo_summaries(**scope), **scope)
+    active_devs = cached_query(
+        "active_devs_from_stats", kospex.active_devs_from_stats)
+    people = {key: value for key, value in scope.items() if value}
     developers = cached_query(
-        devs_name, lambda: getattr(kospex, devs_name)(**scope), **scope)
+        "developer_list", lambda: kospex.developer_list(people)[0], **scope)
     return rows, active_devs, developers
 
 
