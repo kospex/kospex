@@ -61,6 +61,7 @@ None of them requires migrations to be up to date.
 Changes nothing beyond what every `kospex` command does at startup. Shows:
 
 - path and size, and the size of the `-wal` file if there is one
+- the SQLite version in use
 - journal mode, and for `delete` mode the command to switch
 - schema version and pending migrations (from `db_status()`)
 - free space on the database's disk
@@ -139,7 +140,8 @@ work with `-prune`.
 `connect_or_create_kospex_db()` sets WAL when the database file did not exist, or has no
 tables at all. This is narrower than its `new_db` flag, which also covers a populated
 file with no `kospex_config` table: that one is left in its current mode. If setting WAL
-fails or SQLite returns another mode, carry on. No setting turns this off.
+fails or SQLite returns another mode, carry on. No setting turns this off (decided):
+someone on a network filesystem switches back with `journal-mode delete -apply`.
 
 ## WAL caveats, to document
 
@@ -150,6 +152,31 @@ fails or SQLite returns another mode, carry on. No setting turns this off.
 - Restoring by hand: stop everything, delete the old `-wal`, `-shm` and `-journal` files,
   then put the backup in place as `kospex.db`. A backup is in `delete` mode, so switch to WAL again.
 - WAL removes reader/writer blocking only. Two writers still take turns.
+- Do not share a database between a host and a container or VM through a shared folder
+  (inferred from WAL needing shared memory; SQLite's pages do not mention containers).
+
+## Performance and integrity
+
+Measured on copies of a 5.4 GB database, macOS, SQLite 3.50.4, `synchronous=FULL` in
+both modes:
+
+| | `delete` | WAL |
+|---|---|---|
+| 5,000 rows, one commit each (how sync writes today) | 2.76 s | 0.34 s |
+| 200,000 rows, one transaction | 0.47 s | 0.44 s |
+| Reads, 70 ms to 29 s | no clear difference either way | |
+
+- A read left open stops checkpoints, so `-wal` grows until it closes.
+- Durability is unchanged: keep `synchronous=FULL`.
+- **New failure to check for:** a connection that still has a read open, and writes after
+  another connection has committed, gets `database is locked` at once; no timeout applies.
+  Before shipping, audit the write paths for writing while iterating a query on the same
+  connection (`sqlite_utils` queries are lazy), and fix any found.
+- **SQLite's WAL-reset bug** (sqlite.org/wal.html): versions 3.7.0 to 3.51.2 can corrupt a
+  WAL database when two connections write or checkpoint at the same instant. Fixed in
+  3.51.3, 3.50.7 and 3.44.6. SQLite calls it very rare. Document it, with backups as the
+  protection; do not gate WAL on the version.
+- WAL does not make a sync atomic: a sync that crashes still leaves part of its work (#305).
 
 ## Documentation
 
@@ -185,6 +212,8 @@ fails or SQLite returns another mode, carry on. No setting turns this off.
 - Journal mode: dry run changes nothing; `-apply` switches both ways; a database in use
   gives the message and exit 1.
 - A new database is WAL; opening an existing `delete` database leaves it `delete`.
+- A write path found by the audit gets a test with a second connection committing
+  mid-way.
 - The suite already runs on SQLite functions capped at 3.26. Check tests that copy a
   database file, since new test databases will now be WAL.
 
