@@ -168,10 +168,13 @@ both modes:
 
 - A read left open stops checkpoints, so `-wal` grows until it closes.
 - Durability is unchanged: keep `synchronous=FULL`.
-- **New failure to check for:** a connection that still has a read open, and writes after
-  another connection has committed, gets `database is locked` at once; no timeout applies.
-  Before shipping, audit the write paths for writing while iterating a query on the same
-  connection (`sqlite_utils` queries are lazy), and fix any found.
+- **New failure:** a connection that has read, and writes after another connection has
+  committed, gets `database is locked` at once; no timeout applies. Audited while planning:
+  - four transactions read before writing (`refresh_developer_stats`, which every sync
+    runs, and three in `org_sync_manifest`). Reproduced; they must take the write lock
+    first (`BEGIN IMMEDIATE`).
+  - the one loop that writes while iterating a query is in `kospex hotspot`, which
+    already crashes before reaching it (not part of this change).
 - **SQLite's WAL-reset bug** (sqlite.org/wal.html): versions 3.7.0 to 3.51.2 can corrupt a
   WAL database when two connections write or checkpoint at the same instant. Fixed in
   3.51.3, 3.50.7 and 3.44.6. SQLite calls it very rare. Document it, with backups as the
@@ -192,6 +195,7 @@ both modes:
 - `src/kospex/db/backup.py`: backup, list and prune, as functions taking paths, with no
   CLI output.
 - `src/kospex/db/journal.py`: read and switch the mode.
+- `src/kospex/db/transaction.py`: a transaction that takes the write lock first.
 - `src/kospex/db/health.py`: `journal_mode`.
 - `src/kospex_cli.py`: the `db` group.
 - `src/kospex_schema.py`: WAL for new databases.
@@ -212,8 +216,7 @@ both modes:
 - Journal mode: dry run changes nothing; `-apply` switches both ways; a database in use
   gives the message and exit 1.
 - A new database is WAL; opening an existing `delete` database leaves it `delete`.
-- A write path found by the audit gets a test with a second connection committing
-  mid-way.
+- Each of the four transactions gets a test with a second connection committing mid-way.
 - The suite already runs on SQLite functions capped at 3.26. Check tests that copy a
   database file, since new test databases will now be WAL.
 
