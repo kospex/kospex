@@ -2,12 +2,11 @@
 
 Commits, authors, last commit, developer statuses and active developers come
 from developer_stats. Committers are not stored there, so they are still
-counted from commits. When developer_stats_coverage() reports a gap the page
-uses the commits queries instead.
+counted from commits. A repo whose stats are missing or out of date is read
+from commits instead.
 
-Results are compared with repos() and developers() on the same DB.
+Results are compared with repos() on the same DB.
 """
-from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -15,7 +14,6 @@ from starlette.requests import Request
 
 import kospex_schema as KospexSchema
 from kospex_query import KospexQuery
-from kospex_utils import repo_stats
 
 REPOS = {
     "github.com~acme~api": ("github.com", "acme", "api"),
@@ -139,7 +137,7 @@ def _forbid(monkeypatch, *names):
 def test_the_page_reads_developer_stats(kweb, monkeypatch, query, scope):
     kq = KospexQuery()
     expected = {r["_repo_id"]: r for r in kq.repos(**scope)}
-    statuses = repo_stats(kq.developers(**scope), "last_commit")
+    statuses = kq.developer_status_counts(scope)
     active = kq.active_devs_from_stats()
     _forbid(monkeypatch, "repos", "developers", "active_devs")
 
@@ -150,7 +148,8 @@ def test_the_page_reads_developer_stats(kweb, monkeypatch, query, scope):
         for column in ("commits", "authors", "committers", "last_commit", "status"):
             assert row[column] == expected[row["_repo_id"]][column], column
         assert row["active_devs"] == active.get(row["_repo_id"], 0)
-    assert Counter(context["developer_status"]) == Counter(statuses)
+    assert [d["count"] for d in context["dev_counts"]] == [
+        statuses[band] for band in ("active", "aging", "stale", "unmaintained")]
 
 
 @pytest.mark.parametrize("gap", [
