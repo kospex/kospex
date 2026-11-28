@@ -165,20 +165,19 @@ def report(kq, repo_ids, repos, is_bot, days=90, here_days=365, window=None,
     return rows
 
 
-def present_authors(kq, repo_id, is_bot, days=90, here_days=365):
+def present_authors(kq, repo_id, is_bot, here_days=365):
     """The people behind report()'s ``present`` for one repo, estate-wide.
 
-    [{"email", "last", "days", "recent"}], most recently seen first. "last" is
-    their latest commit in any synced repo; "recent" is within ``days``.
+    [{"email", "last", "days"}], most recently seen first. "last" and "days" are
+    of their latest commit in any synced repo.
     """
     today = datetime.now(timezone.utc).date()
-    last_active = kq.author_last_active(max(days, here_days))
+    last_active = kq.author_last_active(here_days)
     here = (today - timedelta(days=here_days)).isoformat()
-    recent = (today - timedelta(days=days)).isoformat()
     people = [
-        {"email": email, "last": last_active[email], "recent": last_active[email] > recent,
+        {"email": email, "last": last_active[email],
          "days": (today - date.fromisoformat(last_active[email])).days}
-        for email in kq.repo_author_emails([repo_id], days=days)[repo_id]
+        for email in kq.repo_author_emails([repo_id])[repo_id]
         if not is_bot(email) and last_active.get(email, "") > here
     ]
     return sorted(people, key=lambda p: (p["days"], p["email"] or ""))

@@ -90,23 +90,35 @@ def test_the_column_shows_with_a_status_open(estate, kweb):
 def test_the_list_is_the_people_behind_the_number(estate, kweb):
     response = _people(kweb, LEGACY)
     people = response.context["people"]
-    assert [(p["email"], p["days"], p["recent"]) for p in people] == [
-        ("new@example.com", 1, True), ("slow@example.com", 200, False)]
+    assert [(p["email"], p["days"], p["status"]) for p in people] == [
+        ("new@example.com", 1, "active"), ("slow@example.com", 200, "stale")]
     html = response.body.decode()
-    assert html.count(">recent</span>") == 1
+    assert "recent" not in html.lower()
     assert 'href="/developers/?author_email=slow%40example.com"' in html
     assert 'aria-label="Breadcrumb"' in html and "Present authors" in html
 
 
-def test_recent_has_its_own_column(estate, kweb):
+def test_status_is_the_first_column_with_each_authors_pill(estate, kweb):
     html = _people(kweb, LEGACY).body.decode()
-    assert ">Recent</th>" in html
+    headings = re.findall(r"<th [^>]*>([^<]*)</th>", html)
+    assert headings == ["Status", "Author", "Last commit anywhere (days)"]
     rows = re.findall(r"<tr class=\"hover:bg-gray-50\">(.*?)</tr>", html, re.S)
-    cells = [re.findall(r"<td[^>]*>(.*?)</td>", row, re.S) for row in rows]
-    assert [len(c) for c in cells] == [3, 3]
-    # new@ is recent, slow@ is not: the mark is in the second column only
-    assert [">recent</span>" in c[0] for c in cells] == [False, False]
-    assert [">recent</span>" in c[1] for c in cells] == [True, False]
+    first = [re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)[0] for row in rows]
+    assert 'bg-green-100 text-green-800">Active</span>' in first[0]
+    assert 'bg-orange-100 text-orange-800">Stale</span>' in first[1]
+
+
+@pytest.mark.parametrize("repo_id, name, colour", [
+    (LEGACY, "Dormant", "bg-gray-100 text-gray-800"),
+    (API, "Active", "bg-green-100 text-green-800"),
+])
+def test_the_repos_status_is_shown_under_the_heading(estate, kweb, repo_id, name, colour):
+    response = _people(kweb, repo_id)
+    # The same status as the repo's row on /repos/
+    rows = {r["_repo_id"]: r for r in _repos(kweb).context["data"]}
+    assert response.context["repo_status"] == rows[repo_id]["status"].lower()
+    above = response.body.decode().split("<table")[0]
+    assert re.search(rf'data-repo-status>.*?{colour}">{name}</span>', above, re.S)
 
 
 class _Columns(HTMLParser):

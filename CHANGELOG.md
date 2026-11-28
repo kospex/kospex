@@ -38,8 +38,8 @@ No database migration.
   breadcrumb. With a status open, the line counts the developers of the listed repos,
   by their latest commit in any repository on the page's server or org.
 - **`/repos/` has a Present column**: the repository's authors who committed to any synced
-  repository in the last 365 days, by the `/orphans/` rules. A number lists them, marking
-  those seen in the last 90 days as recent; otherwise it reads Orphaned or No authors.
+  repository in the last 365 days, by the `/orphans/` rules. A number lists them with
+  each one's status, under the repository's own; otherwise it reads Orphaned or No authors.
 - `/orphans/` calls its "Active" column **Recent**. The CLI and CSV are unchanged.
 - Repository names on the all-repositories and server pages are `org/repo`.
 - **A repository in `/repos/` (`/repos/{repo_id}` or `?repo_id=`) redirects to its

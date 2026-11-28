@@ -25,9 +25,10 @@ acme/bot-only        300            0   [No authors]
 - "Orphaned" and "No authors" are yellow pills, like "Unknown" advisories.
 - The column shows whichever status circle is open.
 - The figure is cached until the next sync.
-- A number opens `/developers/present/{repo_id}`: each of those authors with the days
-  since their last commit anywhere, most recent first. Someone who committed in the last
-  90 days is marked **recent**.
+- A number opens `/developers/present/{repo_id}`. Under the heading, a pill gives the
+  repository's own status. The table lists those authors, most recent first: their status
+  (Active, Aging or Stale, from their latest commit anywhere), email, and the days since
+  that commit.
 - `/orphans/` renames its "Active" column to "Recent". The CLI and CSV are unchanged.
 
 The developer line above the table differs on purpose for now: it counts bots and merge

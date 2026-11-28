@@ -465,11 +465,18 @@ def present_developers(request: Request, repo_id: str):
             raise HTTPException(status_code=404, detail="Repository not found")
         _require_known_scope({"repo_id": repo_id}, repo_id)
 
+        kospex = KospexQuery()
         people = KospexOrphans.present_authors(
-            KospexQuery(), repo_id, KospexAuthorship.bot_checker())
+            kospex, repo_id, KospexAuthorship.bot_checker())
+        for person in people:
+            person["status"] = KospexUtils.development_status(person["days"]).lower()
+        # The repo's own status, as on its /repos/ row. None with no commits.
+        rows = kospex.repo_summaries(repo_id=repo_id)
         return templates.TemplateResponse(request, "present_authors.html", {
             "people": people,
             "repo_id": repo_id,
+            "repo_status": rows[0]["status"].lower() if rows else None,
+            **_status_labels(),
             **KospexWeb.scope_context({"repo_id": repo_id}, "Present authors"),
         })
     except HTTPException:

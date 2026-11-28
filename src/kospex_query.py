@@ -792,7 +792,7 @@ class KospexQuery:
 
         return data
 
-    def repo_summaries(self, org_key=None, server=None):
+    def repo_summaries(self, org_key=None, server=None, repo_id=None):
         """The rows repos() returns, with the per-author figures from developer_stats.
 
         Committers are not in developer_stats, so they are counted from commits,
@@ -806,6 +806,9 @@ class KospexQuery:
         elif server:
             where = "WHERE _git_server = ?"
             params = [server]
+        elif repo_id:
+            where = "WHERE _repo_id = ?"
+            params = [repo_id]
 
         data = list(self.kospex_db.query(
             f"""SELECT _repo_id, _git_server, _git_owner, _git_repo,
@@ -816,7 +819,7 @@ class KospexQuery:
             params,
         ))
         scope = {key: value for key, value in
-                 (("org_key", org_key), ("server", server)) if value}
+                 (("org_key", org_key), ("server", server), ("repo_id", repo_id)) if value}
         source, source_params = self._developer_source(
             scope, True, "author_email", None, datetime.now(timezone.utc))
         # last_commit is always UTC 'Z' text, so MAX over strings is MAX over time
