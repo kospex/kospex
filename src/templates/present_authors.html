@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Kospex Web - Present authors</title>
+        <!-- Local static assets -->
+        <link rel="stylesheet" href="/static/css/tailwind.css">
+    </head>
+    <body class="bg-white">
+        {% include '_header.html' %}
+
+        {# A status as a pill, in the colour family of its circle #}
+        {% macro status_pill(status) %}
+        {%- set colours = {'active': 'bg-green-100 text-green-800', 'aging': 'bg-yellow-100 text-yellow-800',
+                           'stale': 'bg-orange-100 text-orange-800', 'unmaintained': 'bg-gray-100 text-gray-800'} -%}
+        <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full {{ colours[status] }}">{{ status_names[status] }}</span>
+        {%- endmacro %}
+
+        <!-- Main content area -->
+        <div class="container mx-auto px-4 mt-12">
+            <div class="mb-4">
+                {% include '_breadcrumb.html' %}
+            </div>
+            <h1 class="text-3xl font-bold text-gray-900 mb-2">Present authors</h1>
+            {% include '_scope_label.html' %}
+            {% if repo_status %}
+            <div class="mb-4" data-repo-status>{{ status_pill(repo_status) }}</div>
+            {% endif %}
+            <p class="text-sm text-gray-700 mb-4">
+                Authors of this repository who committed to any synced repository in the last
+                365 days. Each status is from the author's latest commit anywhere. Bots and
+                merge-only authors are not counted.
+            </p>
+
+            <div class="bg-white border border-gray-200 rounded-lg shadow-sm">
+                <div class="p-6">
+                    {% if not people %}
+                    <p class="text-sm text-gray-700">No present authors.</p>
+                    {% else %}
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200" id="myTable">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Author</th>
+                                    <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Last commit anywhere (days)</th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-gray-200">
+                                {% for p in people %}
+                                <tr class="hover:bg-gray-50">
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm" data-order="{{ p.days }}">{{ status_pill(p.status) }}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                        {% if p.email %}
+                                        <a href="/developers/?author_email={{ p.email | urlencode }}" class="text-blue-600 hover:text-blue-800 underline">{{ p.email }}</a>
+                                        {% else %}<span class="text-gray-500">(no email)</span>{% endif %}
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right" data-order="{{ p.days }}">{{ p.days }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        {% include '_footer_scripts.html' %}
+        {% include '_datatable_scripts.html' %}
+        <script>
+            $(document).ready(function () {
+                $("#myTable").DataTable({ order: [[2, "asc"]], pageLength: 25 });
+            });
+        </script>
+    </body>
+</html>

@@ -126,7 +126,9 @@ def test_unknown_id_is_404_naming_the_id(db, label, kind, call):
 
 @pytest.mark.parametrize("label,kind,call", CASES, ids=IDS)
 def test_known_id_renders(db, label, kind, call):
-    assert call(KNOWN[kind]).status_code == 200
+    # A repository list of one repo redirects to the repo's page
+    expected = 302 if (label, kind) == ("/repos/", "repository") else 200
+    assert call(KNOWN[kind]).status_code == expected
 
 
 def test_unknown_commit_in_a_known_repo_is_404(db):

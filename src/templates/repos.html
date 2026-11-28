@@ -31,36 +31,74 @@
 
         <!-- Main content area -->
         <div class="container mx-auto px-4 mt-12">
+            {% if git_server %}
+            <!-- Breadcrumb: only for a server or org scope -->
+            <div class="mb-4">
+                {% include '_breadcrumb.html' %}
+            </div>
+            {% endif %}
+            <h1 class="text-3xl font-bold text-gray-900 mb-2">Repositories</h1>
+            {% if scope_name %}{% include '_scope_label.html' %}{% endif %}
+
+            {% if org %}
+            <div class="mb-4">
+                <p class="text-lg font-medium text-gray-900 mb-2">
+                    <a href="https://{{ git_server }}/{{ org }}" class="text-blue-600 hover:text-blue-800 underline">https://{{ git_server }}/{{ org }}</a>
+                </p>
+                <p class="text-gray-700">
+                    Explore the <a href="/graph/{{ org_key }}" class="text-blue-600 hover:text-blue-800 underline">graph of developers and repositories.</a>
+                </p>
+            </div>
+            {% endif %}
+
+            <p class="text-sm text-gray-700 mb-4" data-totals>
+                <a href="{{ all_url }}" class="text-blue-600 hover:text-blue-800 underline font-semibold">{{ "{:,}".format(total) }} repositor{{ 'y' if total == 1 else 'ies' }}</a>
+            </p>
+
+            <div class="mb-6">
+                {% import '_status_circles_macro.html' as status_circles %}
+                {{ status_circles.status_links(circles) }}
+            </div>
+
+            <div class="text-center mb-8">
+            <p class="text-sm text-gray-700" data-developer-line>
+                <span class="font-semibold">{{ 'Developers of these repos:' if status else 'Developers:' }}</span>
+                {% for d in dev_counts %}
+                <span class="inline-block whitespace-nowrap ml-2">
+                    <span class="inline-block w-3 h-3 rounded-full {{ d.colour }}" aria-hidden="true"></span>
+                    {% if d.url %}<a href="{{ d.url }}" class="text-blue-600 hover:text-blue-800 underline">{{ "{:,}".format(d.count) }} {{ d.name }}</a>{% else %}{{ "{:,}".format(d.count) }} {{ d.name }}{% endif %}
+                </span>
+                {% endfor %}
+            </p>
+            {% if status %}
+            <p class="text-xs text-gray-500 mt-1">Status is from each person's latest commit in any repo{{ ' in ' ~ scope_name if scope_name }}.</p>
+            {% endif %}
+            </div>
+
             <div class="bg-white border border-gray-200 rounded-lg shadow-sm">
                 <div class="p-6">
-                    <h1 class="text-3xl font-bold text-gray-900 mb-6">Repositories {% if page.get('git_owner') %} for {{ page.get('git_owner') }} {% endif %}</h1>
-                    {% if page.get('git_server') %}
-                    <h3 class="text-xl font-semibold text-gray-700 mb-4">{{ page['git_server'] }}</h3>
+                    {% if status %}
+                    <!-- One status: titled in the colour of its circle -->
+                    <h2 class="flex items-center gap-2 text-xl font-bold text-gray-900 mb-4" data-status-title>
+                        <span class="inline-block w-4 h-4 rounded-full {{ status_colours[status] }}"></span>
+                        {{ status_names[status] }}: {{ "{:,}".format(status_title_count) }}
+                    </h2>
                     {% endif %}
 
-                    {% if page.get('git_owner') %}
-                    <div class="mb-6">
-                        <h4 class="text-lg font-medium text-gray-900 mb-2">
-                            <a href="https://{{ page['git_server'] }}/{{ page['git_owner'] }}" class="text-blue-600 hover:text-blue-800 underline">
-                                https://{{ page['git_server'] }}/{{ page['git_owner'] }}
-                            </a>
-                        </h4>
-                        <p class="text-gray-700">
-                            Explore the <a href="/graph/{{ page['git_server'] }}~{{ page['git_owner'] }}" class="text-blue-600 hover:text-blue-800 underline">graph of developers and repositories.</a>
-                        </p>
-                    </div>
-                    {% endif %}
-
+                    {% if not data %}
+                    <p class="text-sm text-gray-700">No {{ status_names[status]|lower ~ ' ' if status }}repositories.</p>
+                    {% else %}
                     <div class="overflow-x-auto">
                         <table class="min-w-full divide-y divide-gray-200" id="myTable">
                             <thead class="bg-gray-50">
                                 <tr>
-                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Repo ID</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Repo</th>
                                     <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"># Authors</th>
                                     <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"># Committers</th>
                                     <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"># Commits</th>
                                     <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Last Seen (days)</th>
                                     <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Active Devs</th>
+                                    <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Present</th>
                                     <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Years Active</th>
                                 </tr>
                             </thead>
@@ -68,7 +106,7 @@
                                 {% for row in data %}
                                 <tr class="hover:bg-gray-50">
                                     <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                        <a href="/repo/{{ row['_repo_id'] }}" class="text-blue-600 hover:text-blue-800 underline">{{ row['_git_repo'] }}</a>
+                                        <a href="/repo/{{ row['_repo_id'] }}" class="text-blue-600 hover:text-blue-800 underline">{{ row['name'] }}</a>
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">{{ row['authors'] }}</td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">{{ row['committers'] }}</td>
@@ -77,70 +115,22 @@
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-right">
                                         <a href="/developers/active/{{ row['_repo_id'] }}" class="text-blue-600 hover:text-blue-800 underline">{{ row['active_devs'] }}</a>
                                     </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-right" data-order="{{ row['present'] if row['presence'] != 'No authors' and row['present'] is number else -1 }}">
+                                        {% if row['present'] %}
+                                        <a href="/developers/present/{{ row['_repo_id'] }}" class="text-blue-600 hover:text-blue-800 underline">{{ row['present'] }}</a>
+                                        {% elif row['presence'] %}
+                                        <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-800">{{ row['presence'] }}</span>
+                                        {% endif %}
+                                    </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">{{ row['years_active'] }}</td>
                                 </tr>
                                 {% endfor %}
                             </tbody>
                         </table>
                     </div>
+                    {% endif %}
                 </div>
             </div>
-
-            {% if ranges %}
-            <div class="bg-white border border-gray-200 rounded-lg shadow-sm mt-6">
-                <div class="p-6">
-                    <h2 class="text-2xl font-bold text-gray-900 mb-4">Repo Maintenance Status</h2>
-                    <div class="overflow-x-auto">
-                        <table class="min-w-full divide-y divide-gray-200" id="status_table">
-                            <thead class="bg-gray-50">
-                                <tr>
-                                    <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Active</th>
-                                    <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Aging</th>
-                                    <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Stale</th>
-                                    <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Unmaintained</th>
-                                </tr>
-                            </thead>
-                            <tbody class="bg-white divide-y divide-gray-200">
-                                <tr class="hover:bg-gray-50">
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-center">{{ ranges.get('Active') }}</td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-center">{{ ranges.get('Aging') }}</td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-center">{{ ranges.get('Stale') }}</td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-center">{{ ranges.get('Unmaintained') }}</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-            {% endif %}
-
-            {% if developer_status %}
-            <div class="bg-white border border-gray-200 rounded-lg shadow-sm mt-6">
-                <div class="p-6">
-                    <h2 class="text-2xl font-bold text-gray-900 mb-4">Developer Status</h2>
-                    <div class="overflow-x-auto">
-                        <table class="min-w-full divide-y divide-gray-200" id="developer_status_table">
-                            <thead class="bg-gray-50">
-                                <tr>
-                                    <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Active</th>
-                                    <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Aging</th>
-                                    <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Stale</th>
-                                    <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Dormant</th>
-                                </tr>
-                            </thead>
-                            <tbody class="bg-white divide-y divide-gray-200">
-                                <tr class="hover:bg-gray-50">
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-center">{{ developer_status.get('Active') }}</td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-center">{{ developer_status.get('Aging') }}</td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-center">{{ developer_status.get('Stale') }}</td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-center">{{ developer_status.get('Unmaintained') }}</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-            {% endif %}
 
 {% if techs %}
         <div class="bg-white border border-gray-200 rounded-lg shadow-sm mt-6">

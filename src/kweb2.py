@@ -18,7 +18,13 @@ from fastapi.exception_handlers import (
 )
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 import panopticas as Panopticas
@@ -34,6 +40,7 @@ from api_routes import router as api_router
 from kospex.db.migrator import warn_if_behind
 from kospex.osi_queue import get_outcome as get_osi_outcome
 import kospex.orphans as KospexOrphans
+import kospex.authorship as KospexAuthorship
 from kospex_core import Kospex
 from kospex_dependencies import KospexDependencies
 from kospex_git import KospexGit
@@ -328,6 +335,10 @@ def summary(request: Request, id: Optional[str] = None):
         for circle in dev_circles:
             circle["url"] = developers_view.developers_url(
                 params, status=circle["key"].lower())
+        repo_circles = KospexWeb.status_circles(repo_stats)
+        for circle in repo_circles:
+            circle["url"] = developers_view.repos_url(
+                params, status=circle["key"].lower())
 
         return templates.TemplateResponse(
             request,
@@ -337,7 +348,8 @@ def summary(request: Request, id: Optional[str] = None):
                 "dev_url": developers_view.developers_url(params),
                 "dev_circles": dev_circles,
                 "repo_total": sum(repo_stats.values()),
-                "repo_circles": KospexWeb.status_circles(repo_stats),
+                "repo_url": developers_view.repos_url(params),
+                "repo_circles": repo_circles,
                 "id": params,
                 # Breadcrumb, for a server, org or repo scope only
                 **(KospexWeb.scope_context(params, "Summary") if params else {}),
@@ -441,6 +453,39 @@ def help_page(request: Request, id: Optional[str] = None):
         raise
     except Exception as e:
         logger.error(f"Error in help endpoint: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+
+@app.get("/developers/present/{repo_id}", response_class=HTMLResponse)
+def present_developers(request: Request, repo_id: str):
+    """A repo's authors who committed to any synced repo in the last 365 days."""
+    try:
+        logger.info(f"Present authors page requested for repo: {repo_id}")
+        if not KospexUtils.parse_repo_id(repo_id):
+            raise HTTPException(status_code=404, detail="Repository not found")
+        _require_known_scope({"repo_id": repo_id}, repo_id)
+
+        kospex = KospexQuery()
+        people = KospexOrphans.present_authors(
+            kospex, repo_id, KospexAuthorship.bot_checker())
+        for person in people:
+            person["status"] = KospexUtils.development_status(person["days"]).lower()
+        # The repo's own status, as on its /repos/ row. None with no commits.
+        rows = kospex.repo_summaries(repo_id=repo_id)
+        return templates.TemplateResponse(request, "present_authors.html", {
+            "people": people,
+            "repo_id": repo_id,
+            "repo_status": rows[0]["status"].lower() if rows else None,
+            **_status_labels(),
+            **KospexWeb.scope_context({"repo_id": repo_id}, "Present authors"),
+        })
+    except HTTPException:
+        # Re-raise the route's own 4xx. The handler below converts any
+        # Exception to a 500, and HTTPException is an Exception, so a
+        # deliberate 404/400 was reported as a server error. (#210)
+        raise
+    except Exception as e:
+        logger.error(f"Error in present developers endpoint: {e}")
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
@@ -951,26 +996,39 @@ def syncs_run(request: Request, run_id: str):
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
-def _repos_page_figures(kospex, org_key, server):
-    """(repo rows, {repo_id: active developers}, developers) for /repos/.
+def _repos_page_figures(kospex, scope):
+    """(repo rows, {repo_id: active developers}) for /repos/.
 
-    Read from developer_stats, or from commits while any repo's stats are
-    missing or out of date (see developer_stats_coverage()). Both methods of
-    each pair take the same arguments and give rows the page reads alike.
+    Read from developer_stats, and from commits for the repos whose stats are
+    missing or out of date.
     """
-    scope = {"org_key": org_key, "server": server}
-    if any(kospex.developer_stats_coverage().values()):
-        repos_name, devs_name, active_name = "repos", "developers", "active_devs"
-    else:
-        repos_name, devs_name, active_name = (
-            "repo_summaries", "developer_statuses", "active_devs_from_stats")
-
     rows = cached_query(
-        repos_name, lambda: getattr(kospex, repos_name)(**scope), **scope)
-    active_devs = cached_query(active_name, getattr(kospex, active_name))
-    developers = cached_query(
-        devs_name, lambda: getattr(kospex, devs_name)(**scope), **scope)
-    return rows, active_devs, developers
+        "repo_summaries", lambda: kospex.repo_summaries(**scope), **scope)
+    active_devs = cached_query(
+        "active_devs_from_stats", kospex.active_devs_from_stats)
+    return rows, active_devs
+
+
+def _status_link_circles(counts, url_for, current):
+    """The half-size status circles above a list, each opening that status.
+
+    counts and current use the lower-case status names, as url_for(status) does.
+    """
+    circles = KospexWeb.status_circles(
+        {key.capitalize(): counts.get(key, 0) for key in developers_view.STATUSES[:-1]},
+        min_px=48, px_per_percent=0.48)
+    for circle in circles:
+        key = circle["key"].lower()
+        circle.update(status=key, current=key == current, url=url_for(key))
+    return circles
+
+
+def _status_labels():
+    """Template context: each status's display name and circle colour."""
+    return {
+        "status_names": {key.lower(): name for key, name, _ in KospexWeb.SUMMARY_STATUSES},
+        "status_colours": {key.lower(): colour for key, _, colour in KospexWeb.SUMMARY_STATUSES},
+    }
 
 
 @app.get("/repos/", response_class=HTMLResponse)
@@ -980,57 +1038,80 @@ def repos(request: Request, id: Optional[str] = None):
     try:
         logger.info(f"Repositories page requested with id: {id}")
 
-        params = KospexWeb.get_id_params(id)
-        _require_known_scope(params, id)
-        repo_id = request.query_params.get("repo_id") or params.get("repo_id")
-        org_key = request.query_params.get("org_key") or params.get("org_key")
-        server = request.query_params.get("server") or params.get("server")
-
         kospex = KospexQuery()
+        scope = _list_scope(kospex, id, request.query_params,
+                            "Repository lists are per server or org.")
+        if repo_id := scope.get("repo_id"):
+            # A list of one repo is that repo's page
+            return RedirectResponse(
+                f"/repo/{quote(repo_id, safe='~')}", status_code=302)
+        try:
+            status = developers_view.parse_status(request.query_params)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        status = None if status == "all" else status
 
-        page = {}
-        # TODO - validate params
-        techs = None
-        # Maintenance ranges
-        ranges = None
+        org_key = scope.get("org_key")
+        techs = kospex.tech_landscape(org_key=org_key) if org_key else None
 
-        page["repo_id"] = repo_id
+        rows, active_devs = _repos_page_figures(kospex, scope)
+        years = {r["_repo_id"]: r.get("years_active") for r in kospex.get_repos()}
+        # Who is still around, by the /orphans/ rules
+        presence = cached_query(
+            "repo_presence",
+            lambda: {r["repo_id"]: r for r in kospex.get_orphans(id=scope)}, **scope)
+        data, found = [], {}
+        for row in rows:
+            band = row["status"].lower()
+            found[band] = found.get(band, 0) + 1
+            if status and band != status:
+                continue
+            # Outside an org the name says which org, so it can be searched
+            owner = None if org_key else row["_git_owner"]
+            data.append({
+                **row,  # a copy: the cached row is not changed
+                "name": f"{owner}/{row['_git_repo']}" if owner else row["_git_repo"],
+                "active_devs": active_devs.get(row["_repo_id"], 0),
+                "years_active": years.get(row["_repo_id"]),
+                "present": presence.get(row["_repo_id"], {}).get("present"),
+                "presence": presence.get(row["_repo_id"], {}).get("status"),
+            })
 
-        data = []
-
-        all_repos = kospex.get_repos()
-        repo_lookup = {d["_repo_id"]: d for d in all_repos}
-
-        if org_key:
-            parsed = KospexUtils.parse_org_key(org_key)
-            if parsed:
-                page["git_server"] = parsed["git_server"]
-                page["git_owner"] = parsed["org"]
-                techs = kospex.tech_landscape(org_key=org_key)
-                ranges = kospex.commit_ranges2(org_key=org_key)
-        elif server:
-            page["git_server"] = server
-
-        rows, active_devs, developers = _repos_page_figures(kospex, org_key, server)
-        # Copy the cached rows: the loops below add keys to them.
-        data = [dict(row) for row in rows]
-        for row in data:
-            row["active_devs"] = active_devs.get(row["_repo_id"], 0)
-
-        developer_status = KospexUtils.repo_stats(developers, "last_commit")
-
-        for repo in data:
-            if r := repo_lookup.get(repo.get("_repo_id")):
-                repo["years_active"] = r.get("years_active")
+        # With a status open, the line is about the developers of those repos
+        if status:
+            counts = cached_query(
+                "repo_status_developer_counts",
+                lambda: kospex.developer_status_counts(scope, repo_status=status),
+                repo_status=status, **scope)
+        else:
+            counts = cached_query(
+                "developer_status_counts",
+                lambda: kospex.developer_status_counts(scope), **scope)
+        labels = _status_labels()
+        dev_counts = [
+            {"count": counts[band],
+             "name": labels["status_names"][band].lower(),
+             "colour": labels["status_colours"][band],
+             # No link with a status open: /developers/ can't list these people
+             "url": None if status else developers_view.developers_url(scope, status=band)}
+            for band in developers_view.STATUSES[:-1]]
 
         return templates.TemplateResponse(
             request, "repos.html",
             {
                 "data": data,
-                "page": page,
-                "ranges": ranges,
+                "total": len(rows),
+                "all_url": developers_view.repos_url(scope),
+                "circles": _status_link_circles(
+                    found, lambda band: developers_view.repos_url(scope, status=band),
+                    status),
+                "status": status,
+                "status_title_count": len(data),
+                "dev_counts": dev_counts,
                 "techs": techs,
-                "developer_status": developer_status,
+                **labels,
+                # Breadcrumb and scope label, for a server or org
+                **(KospexWeb.scope_context(scope, "Repositories") if scope else {}),
             },
         )
     except HTTPException:
@@ -1294,11 +1375,12 @@ def _list_params(query_params):
         raise HTTPException(status_code=400, detail=str(exc))
 
 
-def _developers_scope(kq, id, query_params):
-    """{} or one of repo_id, org_key, server for /developers/. Unknown is a 404.
+def _list_scope(kq, id, query_params, email_detail):
+    """{} or one of repo_id, org_key, server for a list page. Unknown is a 404.
 
     A path id wins over ?repo_id=, then ?org_key=, then ?server=. Org and repo
-    ids contain "~"; any other id is a server name.
+    ids contain "~"; any other id is a server name. email_detail is the 404
+    message for a developer's base64 email, which is not a scope.
     """
     if id:
         if "~" not in id:
@@ -1307,11 +1389,7 @@ def _developers_scope(kq, id, query_params):
             # server is looked up before the id is read as a developer.
             if (not kq.scope_exists(scope) and KospexUtils.is_base64(id)
                     and "@" in (KospexUtils.decode_base64(id) or "")):
-                raise HTTPException(
-                    status_code=404,
-                    detail="Developer lists are per server, org or repo. For one "
-                           "developer use /developers/?author_email=",
-                )
+                raise HTTPException(status_code=404, detail=email_detail)
         elif KospexUtils.parse_org_key(id):
             scope = {"org_key": id}
         else:
@@ -1383,7 +1461,10 @@ def developers(request: Request, id: Optional[str] = None):
         params = _list_params(request.query_params)
 
         kq = KospexQuery()
-        scope = _developers_scope(kq, id, request.query_params)
+        scope = _list_scope(
+            kq, id, request.query_params,
+            "Developer lists are per server, org or repo. For one developer use "
+            "/developers/?author_email=")
         context = _developers_context(kq, scope, view, days, params, download)
         if download:
             column = "committer_email" if view == "committers" else "author_email"
@@ -1503,15 +1584,10 @@ def _developers_context(kq, scope, view, days, params, download):
     # status counts are not what is listed: a search, a window, committers
     circles = []
     if filtered and not search:
-        circles = KospexWeb.status_circles(
-            {key.capitalize(): counts[key] for key in developers_view.STATUSES[:-1]},
-            min_px=48, px_per_percent=0.48)
-        for circle in circles:
-            key = circle["key"].lower()
-            circle.update(
-                # Marked only when asked for, not for the default active view
-                status=key, current=key == params["status"],
-                url=developers_view.developers_url(scope, status=key))
+        # Marked only when asked for, not for the default active view
+        circles = _status_link_circles(
+            counts, lambda key: developers_view.developers_url(scope, status=key),
+            params["status"])
 
     crumbs = {}
     if scope:
@@ -1531,8 +1607,7 @@ def _developers_context(kq, scope, view, days, params, download):
         "status": status, "q": search, "filtered": filtered,
         "circles": circles, "sort_links": sort_links,
         # What the page calls each status, as on the summary page
-        "status_names": {key.lower(): name for key, name, _ in KospexWeb.SUMMARY_STATUSES},
-        "status_colours": {key.lower(): colour for key, _, colour in KospexWeb.SUMMARY_STATUSES},
+        **_status_labels(),
         "sort": params["sort"], "direction": params["dir"],
         "pager": pager, "total": total,
         "prev_url": link(page=pager["page"] - 1) if pager["page"] > 1 else None,

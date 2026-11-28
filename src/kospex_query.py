@@ -792,12 +792,12 @@ class KospexQuery:
 
         return data
 
-    def repo_summaries(self, org_key=None, server=None):
+    def repo_summaries(self, org_key=None, server=None, repo_id=None):
         """The rows repos() returns, with the per-author figures from developer_stats.
 
         Committers are not in developer_stats, so they are counted from commits,
-        which also decides which repos are listed. Only correct while
-        developer_stats_coverage() reports no gaps.
+        which also decides which repos are listed. A repo whose stats are missing
+        or out of date has its other figures read from commits too.
         """
         where, params = "", []
         if org_key:
@@ -806,6 +806,9 @@ class KospexQuery:
         elif server:
             where = "WHERE _git_server = ?"
             params = [server]
+        elif repo_id:
+            where = "WHERE _repo_id = ?"
+            params = [repo_id]
 
         data = list(self.kospex_db.query(
             f"""SELECT _repo_id, _git_server, _git_owner, _git_repo,
@@ -815,13 +818,17 @@ class KospexQuery:
             ORDER BY _repo_id""",
             params,
         ))
+        scope = {key: value for key, value in
+                 (("org_key", org_key), ("server", server), ("repo_id", repo_id)) if value}
+        source, source_params = self._developer_source(
+            scope, True, "author_email", None, datetime.now(timezone.utc))
         # last_commit is always UTC 'Z' text, so MAX over strings is MAX over time
         stats = {row["_repo_id"]: row for row in self.kospex_db.query(
-            f"""SELECT _repo_id, SUM(total_commits) AS commits,
-            COUNT(author_email) AS authors, MAX(last_commit) AS last_commit
-            FROM {KospexSchema.TBL_DEVELOPER_STATS}
-            WHERE stat_type = 'ALL_TIME'
-            GROUP BY _repo_id"""
+            f"""WITH source AS ({source})
+            SELECT repo AS _repo_id, SUM(commits) AS commits,
+            COUNT(email) AS authors, MAX(last_commit) AS last_commit
+            FROM source GROUP BY repo""",
+            source_params,
         )}
         for row in data:
             row.update(stats.get(row["_repo_id"], {}))
@@ -833,12 +840,19 @@ class KospexQuery:
         """{repo_id: authors with a commit in the last 'days'}, from developer_stats.
 
         Counts last_commit against a cutoff taken now. commits_last_90_days is
-        as of when the row was built, so it is not used.
+        as of when the row was built, so it is not used. A repo whose stats are
+        missing or out of date is counted from commits. A repo with nobody
+        active is left out.
         """
-        sql = f"""SELECT _repo_id, COUNT(author_email) FROM {KospexSchema.TBL_DEVELOPER_STATS}
-            WHERE stat_type = 'ALL_TIME' AND julianday(last_commit) > julianday(?)
-            GROUP BY _repo_id"""
-        return dict(self.kospex_db.execute(sql, [KospexUtils.days_ago_iso_date(days)]).fetchall())
+        source, params = self._developer_source(
+            {}, True, "author_email", None, datetime.now(timezone.utc))
+        sql = f"""WITH source AS ({source})
+            SELECT repo, COUNT(email) FROM source
+            WHERE julianday(last_commit) > julianday(?)
+            GROUP BY repo"""
+        found = self.kospex_db.execute(
+            sql, params + [KospexUtils.days_ago_iso_date(days)]).fetchall()
+        return {repo: count for repo, count in found if count}
 
     def orgs(self):
         """Provide a summary of the known orgs."""
@@ -1398,45 +1412,6 @@ class KospexQuery:
             results[row["author_email"]] = row
 
         return results
-
-    def commit_ranges2(self, repo_id=None, org_key=None):
-        """Get the range of commits for a repo"""
-
-        kd = KospexData(self.kospex_db)
-        kd.from_table(KospexSchema.TBL_COMMITS)
-        kd.select_as("DISTINCT(_repo_id)", "repo")
-        kd.select_latest_date("committer_when", "last_commit")
-        kd.select_earliest_date("committer_when", "first_commit")
-        kd.group_by("_repo_id")
-
-        if repo_id:
-            kd.where("_repo_id", "=", repo_id)
-
-        if org_key:
-            kd.where_org_key(org_key)
-
-        # if org_key:
-        #     parts = org_key.split('~')
-        #     if len(parts) != 2:
-        #         print("org_key must be of the form <server>~<owner>")
-        #         return None
-        #     kd.where("_git_server", "=", parts[0])
-        #     kd.where("_git_owner", "=", parts[1])
-
-        results = kd.execute()
-
-        ages = {"Active": 0, "Aging": 0, "Stale": 0, "Unmaintained": 0}
-
-        for i in results:
-            i["status"] = KospexUtils.development_status(i["last_commit"])
-            i["days_active"] = KospexUtils.days_between_datetimes(
-                i["first_commit"], i["last_commit"], min_one=True
-            )
-            ages[i["status"]] += 1
-
-        return ages
-
-    #        return results
 
     def commit_ranges(self, repo_id=None, org_key=None):
         """Get the range of commits for a repo"""
@@ -2926,12 +2901,26 @@ class KospexQuery:
             """
         return sql, params + [now.isoformat()]
 
-    def developer_status_counts(self, scope, use_stats=True, now=None):
-        """{"active", "aging", "stale", "unmaintained", "all"} developer counts."""
+    def developer_status_counts(self, scope, use_stats=True, now=None, repo_status=None):
+        """{"active", "aging", "stale", "unmaintained", "all"} developer counts.
+
+        With repo_status, only the developers of the repos in that status are
+        counted. A developer's own status is still from their latest commit
+        anywhere in scope, not just in those repos.
+        """
         now = now or datetime.now(timezone.utc)
         people, params = self._developer_people(scope, use_stats, "author_email", None, now)
+        where = ""
+        if repo_status:
+            where = f"""WHERE email IN (
+                SELECT LOWER(email) FROM source WHERE repo IN (
+                    SELECT repo FROM (
+                        SELECT repo, ROUND(julianday(?) - julianday(MAX(last_commit)), 2) AS seen
+                        FROM source GROUP BY repo)
+                    WHERE {self._status_case("seen")} = ?))"""
+            params = params + [now.isoformat(), repo_status]
         found = dict(self.kospex_db.execute(
-            f"{people} SELECT status, COUNT(*) FROM people GROUP BY status", params
+            f"{people} SELECT status, COUNT(*) FROM people {where} GROUP BY status", params
         ).fetchall())
         counts = {band: found.get(band, 0)
                   for band in ("active", "aging", "stale", "unmaintained")}
