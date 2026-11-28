@@ -60,12 +60,20 @@
                 {{ status_circles.status_links(circles) }}
             </div>
 
-            <p class="text-sm text-gray-700 text-center mb-8" data-developer-line>
-                <span class="font-semibold">Developers:</span>
+            <div class="text-center mb-8">
+            <p class="text-sm text-gray-700" data-developer-line>
+                <span class="font-semibold">{{ 'Developers of these repos:' if status else 'Developers:' }}</span>
                 {% for d in dev_counts %}
-                <a href="{{ d.url }}" class="text-blue-600 hover:text-blue-800 underline">{{ "{:,}".format(d.count) }} {{ d.name }}</a>{% if not loop.last %} &middot;{% endif %}
+                <span class="inline-block whitespace-nowrap ml-2">
+                    <span class="inline-block w-3 h-3 rounded-full {{ d.colour }}" aria-hidden="true"></span>
+                    {% if d.url %}<a href="{{ d.url }}" class="text-blue-600 hover:text-blue-800 underline">{{ "{:,}".format(d.count) }} {{ d.name }}</a>{% else %}{{ "{:,}".format(d.count) }} {{ d.name }}{% endif %}
+                </span>
                 {% endfor %}
             </p>
+            {% if status %}
+            <p class="text-xs text-gray-500 mt-1">Status is from each person's latest commit in any repo{{ ' in ' ~ scope_name if scope_name }}.</p>
+            {% endif %}
+            </div>
 
             <div class="bg-white border border-gray-200 rounded-lg shadow-sm">
                 <div class="p-6">

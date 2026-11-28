@@ -2937,12 +2937,26 @@ class KospexQuery:
             """
         return sql, params + [now.isoformat()]
 
-    def developer_status_counts(self, scope, use_stats=True, now=None):
-        """{"active", "aging", "stale", "unmaintained", "all"} developer counts."""
+    def developer_status_counts(self, scope, use_stats=True, now=None, repo_status=None):
+        """{"active", "aging", "stale", "unmaintained", "all"} developer counts.
+
+        With repo_status, only the developers of the repos in that status are
+        counted. A developer's own status is still from their latest commit
+        anywhere in scope, not just in those repos.
+        """
         now = now or datetime.now(timezone.utc)
         people, params = self._developer_people(scope, use_stats, "author_email", None, now)
+        where = ""
+        if repo_status:
+            where = f"""WHERE email IN (
+                SELECT LOWER(email) FROM source WHERE repo IN (
+                    SELECT repo FROM (
+                        SELECT repo, ROUND(julianday(?) - julianday(MAX(last_commit)), 2) AS seen
+                        FROM source GROUP BY repo)
+                    WHERE {self._status_case("seen")} = ?))"""
+            params = params + [now.isoformat(), repo_status]
         found = dict(self.kospex_db.execute(
-            f"{people} SELECT status, COUNT(*) FROM people GROUP BY status", params
+            f"{people} SELECT status, COUNT(*) FROM people {where} GROUP BY status", params
         ).fetchall())
         counts = {band: found.get(band, 0)
                   for band in ("active", "aging", "stale", "unmaintained")}

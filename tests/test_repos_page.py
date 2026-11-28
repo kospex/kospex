@@ -72,6 +72,39 @@ def test_developer_line(kweb):
     assert "Developer Status" not in html and "Repo Maintenance Status" not in html
 
 
+@pytest.mark.parametrize("query, id, counts", [
+    # web is the aging repo. Its one developer committed 10 days ago in api,
+    # so they are active, though they are not active in web.
+    ("status=aging", None, [1, 0, 0, 0]),
+    ("status=aging", "github.com~acme", [1, 0, 0, 0]),
+    ("status=active", None, [3, 0, 0, 1]),
+    ("status=stale", None, [0, 0, 0, 0]),
+])
+def test_a_status_list_counts_the_developers_of_those_repos(kweb, query, id, counts):
+    response = _get(kweb, query, id)
+    line = response.context["dev_counts"]
+    assert [d["count"] for d in line] == counts
+    # Plain text: /developers/ can't list the developers of a repo status
+    assert [d["url"] for d in line] == [None] * 4
+    html = response.body.decode()
+    assert "Developers of these repos" in html
+    assert "latest commit in any repo" in html
+
+
+def test_a_scoped_status_list_says_where_anywhere_is(kweb):
+    html = _html(kweb, "status=aging", "github.com~acme")
+    assert "latest commit in any repo in acme" in html
+    assert "/developers/github.com~acme?status=" not in html
+
+
+@pytest.mark.parametrize("query", ["", "status=active"])
+def test_each_developer_figure_has_its_status_colour(kweb, query):
+    html = _html(kweb, query)
+    line = html.split("data-developer-line>")[1].split("</p>")[0]
+    for colour in ("bg-green-500", "bg-yellow-400", "bg-orange-400", "bg-gray-300"):
+        assert line.count(colour) == 1, colour
+
+
 @pytest.mark.parametrize("id, names", [
     (None, {"acme/api", "acme/web", "beta/sub/svc"}),
     ("github.com", {"acme/api", "acme/web"}),

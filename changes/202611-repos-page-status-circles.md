@@ -52,8 +52,15 @@ Developers: 4 active · 1 aging · 0 stale · 7 dormant
 - `?status=active|aging|stale|unmaintained`, case-insensitive. Anything else is a 400.
 - A status list is titled in its circle's colour, with its count. "Unmaintained" reads
   as **Dormant**.
-- The circles and the developer line describe the whole scope, whatever status is open.
-- Each developer figure opens that list on `/developers/`, in the same scope.
+- The circles describe the whole scope, whatever status is open.
+- Each developer figure has a dot in its status colour.
+- With no status, the developer line covers the whole scope, and each figure opens that
+  list on `/developers/`, in the same scope.
+- With a status open, the line reads "Developers of these repos" and counts everyone who
+  authored a commit in those repos. Each person's status is from their latest commit in
+  any repo in the page's scope, so it shows who is still around to ask. Judged only on
+  the listed repos, a stale list could have no active developers by definition.
+- The filtered figures are plain text: `/developers/` has no repo status filter yet.
 - All-repos and server pages show `org/repo` as the name, so it can be searched and
   sorted. A repo with no org shows its name alone. Org pages show the name alone.
 - The org's external link and graph link stay.

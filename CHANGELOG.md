@@ -35,7 +35,8 @@ No database migration.
   the same server or org, and the repository "Total" keeps that scope.
 - On `/repos/`, a one-line developer count, linking to each developer list, replaces the
   "Developer Status" and "Repo Maintenance Status" tables. Server and org pages have a
-  breadcrumb.
+  breadcrumb. With a status open, the line counts the developers of the listed repos,
+  by their latest commit in any repository on the page's server or org.
 - Repository names on the all-repositories and server pages are `org/repo`.
 - **A repository in `/repos/` (`/repos/{repo_id}` or `?repo_id=`) redirects to its
   `/repo/` page.** It listed every repository before.

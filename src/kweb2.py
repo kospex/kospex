@@ -1037,14 +1037,23 @@ def repos(request: Request, id: Optional[str] = None):
                 "years_active": years.get(row["_repo_id"]),
             })
 
-        counts = cached_query(
-            "developer_status_counts",
-            lambda: kospex.developer_status_counts(scope), **scope)
+        # With a status open, the line is about the developers of those repos
+        if status:
+            counts = cached_query(
+                "repo_status_developer_counts",
+                lambda: kospex.developer_status_counts(scope, repo_status=status),
+                repo_status=status, **scope)
+        else:
+            counts = cached_query(
+                "developer_status_counts",
+                lambda: kospex.developer_status_counts(scope), **scope)
         labels = _status_labels()
         dev_counts = [
             {"count": counts[band],
              "name": labels["status_names"][band].lower(),
-             "url": developers_view.developers_url(scope, status=band)}
+             "colour": labels["status_colours"][band],
+             # No link with a status open: /developers/ can't list these people
+             "url": None if status else developers_view.developers_url(scope, status=band)}
             for band in developers_view.STATUSES[:-1]]
 
         return templates.TemplateResponse(
