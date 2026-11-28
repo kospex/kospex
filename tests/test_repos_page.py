@@ -120,6 +120,28 @@ def test_scoped_pages_have_a_breadcrumb(kweb):
     assert 'aria-label="Breadcrumb"' not in _html(kweb)
 
 
+@pytest.mark.parametrize("id, base", [
+    (None, "/repos/"),
+    ("github.com", "/repos/github.com"),
+    ("github.com~acme", "/repos/github.com~acme"),
+    ("github.com~acme~api", "/repos/github.com~acme~api"),
+])
+def test_summary_repo_circles_link_to_each_list(kweb, id, base):
+    response = kweb.summary(_request(kweb, "/summary/"), id=id)
+    assert response.context["repo_url"] == base
+    assert [c["url"] for c in response.context["repo_circles"]] == [
+        f"{base}?status={s}" for s in ("active", "aging", "stale", "unmaintained")]
+    assert f'href="{base}?status=aging"' in response.body.decode()
+
+
+@pytest.mark.parametrize("id", [None, "github.com~acme"])
+def test_a_summary_repo_circle_opens_a_list_of_the_size_it_shows(kweb, id):
+    summary = kweb.summary(_request(kweb, "/summary/"), id=id)
+    for circle in summary.context["repo_circles"]:
+        query = circle["url"].split("?", 1)[1]
+        assert len(_get(kweb, query, id).context["data"]) == circle["count"], query
+
+
 def test_an_empty_db_renders(db, kweb):
     for table in ("commits", "repos", "developer_stats"):
         db.execute(f"DELETE FROM {table}")

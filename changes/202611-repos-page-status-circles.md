@@ -1,6 +1,6 @@
 # /repos/: status circles, linked from the summary
 
-Status: design, awaiting approval. Follows `202611-developers-page-paging-search.md`.
+Status: implemented. Plan: `202611-repos-page-status-circles-plan.md`. Follows `202611-developers-page-paging-search.md`.
 
 ## Intent
 

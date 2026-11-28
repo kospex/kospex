@@ -334,6 +334,10 @@ def summary(request: Request, id: Optional[str] = None):
         for circle in dev_circles:
             circle["url"] = developers_view.developers_url(
                 params, status=circle["key"].lower())
+        repo_circles = KospexWeb.status_circles(repo_stats)
+        for circle in repo_circles:
+            circle["url"] = developers_view.repos_url(
+                params, status=circle["key"].lower())
 
         return templates.TemplateResponse(
             request,
@@ -343,7 +347,8 @@ def summary(request: Request, id: Optional[str] = None):
                 "dev_url": developers_view.developers_url(params),
                 "dev_circles": dev_circles,
                 "repo_total": sum(repo_stats.values()),
-                "repo_circles": KospexWeb.status_circles(repo_stats),
+                "repo_url": developers_view.repos_url(params),
+                "repo_circles": repo_circles,
                 "id": params,
                 # Breadcrumb, for a server, org or repo scope only
                 **(KospexWeb.scope_context(params, "Summary") if params else {}),
