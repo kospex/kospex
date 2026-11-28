@@ -24,7 +24,8 @@ acme/bot-only        300            0   [No authors]
   bots excluded, and "somewhere" is any synced repo, whatever the page's scope.
 - "Orphaned" and "No authors" are yellow pills, like "Unknown" advisories.
 - The column shows whichever status circle is open.
-- The figure is cached until the next sync.
+- The figure is cached until the next sync, or for up to an hour. The authors page is not
+  cached, so just after midnight UTC the two can differ until the cache expires.
 - A number opens `/developers/present/{repo_id}`. Under the heading, a pill gives the
   repository's own status. The table lists those authors, most recent first: their status
   (Active, Aging or Stale, from their latest commit anywhere), email, and the days since
