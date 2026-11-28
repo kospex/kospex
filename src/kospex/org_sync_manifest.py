@@ -162,7 +162,8 @@ def save_listing(db, org_key, items, provider="github", owner_type="org",
         rows.append(item)
 
     now = _utc_now_iso()
-    with db.atomic():
+    from kospex.db.transaction import write_transaction
+    with write_transaction(db):
         existing = unfinished_run(db, org_key)
         if existing:
             if not replace:
@@ -515,7 +516,8 @@ def close_run_if_done(db, run_id):
     `-retry-failed`, and on the next listing, where they start as pending again.
     """
     marks = ", ".join("?" for _ in OPEN_STATUSES)
-    with db.atomic():
+    from kospex.db.transaction import write_transaction
+    with write_transaction(db):
         still_open = db.execute(
             f"SELECT 1 FROM {TBL_ORG_SYNC_ITEMS} WHERE run_id = ? AND status IN ({marks}) LIMIT 1",
             [run_id] + list(OPEN_STATUSES),
@@ -591,7 +593,8 @@ def refresh_listing(db, run_id, items):
             listed.append(item)
 
     now = _utc_now_iso()
-    with db.atomic():
+    from kospex.db.transaction import write_transaction
+    with write_transaction(db):
         run = db.execute(f"SELECT org_key FROM {TBL_ORG_SYNC_RUNS} WHERE run_id = ?",
                          [run_id]).fetchone()
         if run is None:
