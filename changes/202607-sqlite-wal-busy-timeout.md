@@ -1,6 +1,6 @@
 # SQLite WAL + busy_timeout on connect
 
-**Status:** spec / not yet implemented
+**Status:** superseded by `202611-db-backup-status-wal.md` (never implemented)
 **Date:** 2026-07
 **Tracked in:** kospex/kospex#119
 
