@@ -4,6 +4,7 @@ Present: authors of non-merge commits, bots excluded, who committed to any
 synced repo in the last 365 days. The rules are those of /orphans/.
 """
 import re
+from html.parser import HTMLParser
 
 import pytest
 from fastapi import HTTPException
@@ -106,6 +107,34 @@ def test_recent_has_its_own_column(estate, kweb):
     # new@ is recent, slow@ is not: the mark is in the second column only
     assert [">recent</span>" in c[0] for c in cells] == [False, False]
     assert [">recent</span>" in c[1] for c in cells] == [True, False]
+
+
+class _Columns(HTMLParser):
+    """The number of cells in each table row, as a browser would count them."""
+
+    def __init__(self):
+        super().__init__()
+        self.rows = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "tr":
+            self.rows.append(0)
+        elif tag in ("th", "td") and self.rows:
+            self.rows[-1] += 1
+
+
+@pytest.mark.parametrize("page", ["present", "repos", "orphans"])
+def test_every_row_has_as_many_cells_as_the_header(estate, kweb, page):
+    # DataTables refuses a table whose rows and header differ
+    response = {
+        "present": lambda: _people(kweb, LEGACY),
+        "repos": lambda: _repos(kweb),
+        "orphans": lambda: kweb.orphans(_request(kweb, "/orphans/"), id=None),
+    }[page]()
+    parser = _Columns()
+    parser.feed(response.body.decode())
+    assert len(parser.rows) > 1, "a header and at least one row"
+    assert len(set(parser.rows)) == 1, parser.rows
 
 
 def test_every_number_matches_its_list(estate, kweb):
