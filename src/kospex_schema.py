@@ -1,5 +1,6 @@
 """ Helper functions for kospex related to SQLite and database operations """
 import os
+import sqlite3
 import sys
 from sqlite_utils import Database
 import kospex_utils as KospexUtils
@@ -543,6 +544,14 @@ def connect_or_create_kospex_db():
     # Narrower than new_db below: a populated file without kospex_config is not empty
     was_empty = new_db or not kospex_db.execute(
         "SELECT 1 FROM sqlite_master LIMIT 1").fetchone()
+
+    # WAL lets reading and writing happen together. Set only on a new database:
+    # an existing one changes when asked (kospex db journal-mode).
+    if was_empty:
+        try:
+            kospex_db.conn.execute("PRAGMA journal_mode=wal").fetchone()
+        except sqlite3.OperationalError:
+            pass  # stays in whatever mode SQLite gives it
 
     # A file with no kospex_config is not a usable database — it is the empty
     # file sqlite leaves behind when something opened a missing DB path (kweb
