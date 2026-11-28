@@ -2460,6 +2460,68 @@ def _take_backup(path, out, label):
                f"{time.monotonic() - started:.1f}s)")
 
 
+_WAL_CAVEATS = """WAL lets reading and writing happen at the same time. One writer at a time.
+Before switching:
+  - It does not work on network filesystems (NFS, SMB).
+  - kospex.db-wal and kospex.db-shm sit beside the database and are part of it.
+  - Copying the database file alone (cp) is not a backup. Use kospex db backup.
+  - Take a backup first: kospex db backup"""
+
+
+def _connection_to(path):
+    """A connection to `path`, and whether the caller should close it.
+
+    The CLI has held a connection since import, and switching the mode on any
+    other connection would be blocked by it.
+    """
+    own = kospex.kospex_db.conn
+    file = own.execute("PRAGMA database_list").fetchone()[2]
+    if file and os.path.exists(file) and os.path.samefile(file, path):
+        return own, False
+    return sqlite3.connect(path), True
+
+
+@db_group.command("journal-mode")
+@click.argument("mode", required=False, type=click.Choice(["wal", "delete"]))
+@click.option("-apply", "apply_", is_flag=True, help="Make the change.")
+def db_journal_mode_command(mode, apply_):
+    """Show the journal mode, or switch it to MODE (wal or delete).
+
+    Without -apply it only says what would change.
+    """
+    from kospex.db.journal import DatabaseInUse, journal_mode, switch_journal_mode
+
+    if apply_ and not mode:
+        raise click.UsageError("-apply needs a mode: wal or delete.")
+    path = _configured_db()
+    conn, close = _connection_to(path)
+    try:
+        current = journal_mode(conn)
+        if not mode:
+            click.echo(current)
+        elif mode == current:
+            click.echo(f"Already in {mode} mode.")
+        elif apply_:
+            switch_journal_mode(conn, mode)
+            click.echo(f"Journal mode is now {mode}: {path}")
+        else:
+            click.echo(f"Would change the journal mode of {path} from {current} to {mode}.")
+            if mode == "wal":
+                click.echo(_WAL_CAVEATS)
+            else:
+                click.echo("Reading will be able to block writing again.")
+            click.echo(f"Add -apply to change it: kospex db journal-mode {mode} -apply")
+    except DatabaseInUse:
+        raise click.ClickException(
+            "The database is in use, so the mode was not changed. Stop kweb, "
+            "kospex-agent and other kospex commands, then try again.")
+    except sqlite3.Error as exc:
+        raise click.ClickException(f"Could not use {path}: {exc}")
+    finally:
+        if close:
+            conn.close()
+
+
 @cli.command("system-status")
 def status():
     """

@@ -1,4 +1,8 @@
+import os
 import sqlite3
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
@@ -67,3 +71,46 @@ def test_a_database_this_run_created_counts_as_missing(run, monkeypatch, tmp_pat
     result = run(command)
     assert result.exit_code == 1 and "No database" in result.output
     assert not (tmp_path / "backups").exists()
+
+
+SRC = Path(__file__).resolve().parents[1] / "src"
+
+
+def _kospex(tmp_path, *args):
+    env = {**os.environ, "KOSPEX_HOME": str(tmp_path), "KOSPEX_DB": str(tmp_path / "kospex.db"),
+           "PYTHONPATH": str(SRC)}
+    return subprocess.run([sys.executable, "-c", "from kospex_cli import cli; cli()", *args],
+                          env=env, capture_output=True, text=True, errors="replace")
+
+
+def _mode(path):
+    conn = sqlite3.connect(path)
+    try:
+        return conn.execute("PRAGMA journal_mode").fetchone()[0]
+    finally:
+        conn.close()
+
+
+def test_journal_mode_round_trip(tmp_path):
+    _kospex(tmp_path, "system-status")  # creates the database
+    db = tmp_path / "kospex.db"
+    for mode in ("delete", "wal", "delete"):
+        done = _kospex(tmp_path, "db", "journal-mode", mode, "-apply")
+        assert done.returncode == 0, done.stdout + done.stderr
+        assert _mode(db) == mode
+    dry = _kospex(tmp_path, "db", "journal-mode", "wal")
+    assert dry.returncode == 0 and "kospex db backup" in dry.stdout
+    assert _mode(db) == "delete"
+    assert "delete" in _kospex(tmp_path, "db", "journal-mode").stdout
+
+
+def test_journal_mode_while_in_use(tmp_path):
+    _kospex(tmp_path, "system-status")
+    db = tmp_path / "kospex.db"
+    _kospex(tmp_path, "db", "journal-mode", "wal", "-apply")
+    other = sqlite3.connect(db)
+    other.execute("SELECT COUNT(*) FROM repos").fetchall()
+    done = _kospex(tmp_path, "db", "journal-mode", "delete", "-apply")
+    other.close()
+    assert done.returncode == 1 and "kweb" in done.stderr
+    assert _mode(db) == "wal"
