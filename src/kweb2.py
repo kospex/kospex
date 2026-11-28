@@ -40,6 +40,7 @@ from api_routes import router as api_router
 from kospex.db.migrator import warn_if_behind
 from kospex.osi_queue import get_outcome as get_osi_outcome
 import kospex.orphans as KospexOrphans
+import kospex.authorship as KospexAuthorship
 from kospex_core import Kospex
 from kospex_dependencies import KospexDependencies
 from kospex_git import KospexGit
@@ -452,6 +453,32 @@ def help_page(request: Request, id: Optional[str] = None):
         raise
     except Exception as e:
         logger.error(f"Error in help endpoint: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+
+@app.get("/developers/present/{repo_id}", response_class=HTMLResponse)
+def present_developers(request: Request, repo_id: str):
+    """A repo's authors who committed to any synced repo in the last 365 days."""
+    try:
+        logger.info(f"Present authors page requested for repo: {repo_id}")
+        if not KospexUtils.parse_repo_id(repo_id):
+            raise HTTPException(status_code=404, detail="Repository not found")
+        _require_known_scope({"repo_id": repo_id}, repo_id)
+
+        people = KospexOrphans.present_authors(
+            KospexQuery(), repo_id, KospexAuthorship.bot_checker())
+        return templates.TemplateResponse(request, "present_authors.html", {
+            "people": people,
+            "repo_id": repo_id,
+            **KospexWeb.scope_context({"repo_id": repo_id}, "Present authors"),
+        })
+    except HTTPException:
+        # Re-raise the route's own 4xx. The handler below converts any
+        # Exception to a 500, and HTTPException is an Exception, so a
+        # deliberate 404/400 was reported as a server error. (#210)
+        raise
+    except Exception as e:
+        logger.error(f"Error in present developers endpoint: {e}")
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
@@ -1022,6 +1049,10 @@ def repos(request: Request, id: Optional[str] = None):
 
         rows, active_devs = _repos_page_figures(kospex, scope)
         years = {r["_repo_id"]: r.get("years_active") for r in kospex.get_repos()}
+        # Who is still around, by the /orphans/ rules
+        presence = cached_query(
+            "repo_presence",
+            lambda: {r["repo_id"]: r for r in kospex.get_orphans(id=scope)}, **scope)
         data, found = [], {}
         for row in rows:
             band = row["status"].lower()
@@ -1035,6 +1066,8 @@ def repos(request: Request, id: Optional[str] = None):
                 "name": f"{owner}/{row['_git_repo']}" if owner else row["_git_repo"],
                 "active_devs": active_devs.get(row["_repo_id"], 0),
                 "years_active": years.get(row["_repo_id"]),
+                "present": presence.get(row["_repo_id"], {}).get("present"),
+                "presence": presence.get(row["_repo_id"], {}).get("status"),
             })
 
         # With a status open, the line is about the developers of those repos
