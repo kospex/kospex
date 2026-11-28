@@ -2049,7 +2049,8 @@ def upgrade_db(apply):
     With -apply: runs each pending migration in sequence (one transaction each).
     """
     click.echo(f"Kospex CLI version {Kospex.VERSION}")
-    click.echo("\nWARNING: backup your database before performing ANY upgrade.\n")
+    click.echo("\nWARNING: backup your database before performing ANY upgrade.")
+    click.echo("Run: kospex db backup\n")
 
     migrator = Migrator(kospex.kospex_db)
 

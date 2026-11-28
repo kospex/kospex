@@ -207,7 +207,7 @@ lowercase id, so no rows merge.
 Back up first; there is no undo.
 
 ```bash
-cp ~/kospex/kospex.db ~/kospex/kospex.db.bak
+kospex db backup      # see database.md
 ```
 
 Thirteen tables carry `_repo_id`, and `repos`, `commits`, `commit_files` and
@@ -387,7 +387,7 @@ with it; a full clear removes them along with the rest of `commit_files`.
 
 ### Back up first
 
-`kreaper` deletes. Take a copy of `~/kospex/kospex.db` before starting, and run
+`kreaper` deletes. Run [`kospex db backup`](database) before starting, and run
 `kospex upgrade-db -apply` if the database is behind — writes against a
 behind-schema database can record incomplete data.
 
@@ -497,7 +497,7 @@ is a different defect — find the writer before nulling the evidence.
 Back up first; there is no undo.
 
 ```bash
-cp ~/kospex/kospex.db ~/kospex/kospex.db.bak
+kospex db backup      # see database.md
 ```
 
 ```sql
