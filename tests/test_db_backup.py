@@ -112,3 +112,52 @@ def test_a_failure_leaves_nothing(tmp_path, monkeypatch, failure):
     with pytest.raises(failure):
         B.take_backup(db, tmp_path / "out" / "copy.db")
     assert not list((tmp_path / "out").glob("*"))
+
+
+def _touch(folder, *names):
+    folder.mkdir(exist_ok=True)
+    for name in names:
+        (folder / name).write_bytes(b"x")
+
+
+def test_list_counts_only_this_databases_backups(tmp_path):
+    _touch(tmp_path / "backups",
+           "kospex-20261101-000000.db", "kospex-20261103-000000-pre-0016.db",
+           "kospex-copy-20261102-000000.db", "kospex-20261104-000000.db.partial", "notes.txt")
+    found = B.list_backups(tmp_path / "kospex.db")
+    assert [(b.taken.day, b.label) for b in found] == [(3, "pre-0016"), (1, None)]
+
+
+def test_prune_keeps_newest_unlabelled_and_all_labelled(tmp_path):
+    _touch(tmp_path / "backups", *[f"kospex-2026110{d}-000000.db" for d in (1, 2, 3)],
+           "kospex-20261001-000000-keep.db")
+    doomed = B.prune_candidates(tmp_path / "kospex.db", keep=2)
+    assert [b.path.name for b in doomed] == ["kospex-20261101-000000.db"]
+    assert doomed[0].path.exists()
+    with pytest.raises(B.BackupError):
+        B.prune_candidates(tmp_path / "kospex.db", keep=0)
+
+
+def test_unmanaged_files(tmp_path):
+    db = tmp_path / "kospex.db"
+    _touch(tmp_path, "kospex.db", "kospex.db-wal", "kospex.db-shm", "kospex.db-journal",
+           "kospex.db.bak", "kospex.db-old", "kospex-git.duckdb")
+    _touch(tmp_path / "backups", "kospex-20261101-000000.db")
+    assert sorted(p.name for p in B.unmanaged_files(db)) == ["kospex.db-old", "kospex.db.bak"]
+
+
+def test_a_database_not_named_db(tmp_path):
+    db = tmp_path / "mydata.sqlite"
+    _make_db(db).close()
+    target = B.take_backup(db, B.target_for(db, now=WHEN))
+    assert target.name == "mydata.sqlite-20261129-090507.db"
+    assert [b.path for b in B.list_backups(db)] == [target]
+
+
+def test_relative_out_with_spaces(tmp_path, monkeypatch):
+    db = tmp_path / "kospex.db"
+    _make_db(db).close()
+    (tmp_path / "my copies").mkdir()
+    monkeypatch.chdir(tmp_path)
+    target = B.take_backup(db, B.target_for(db, out=B.Path("my copies/a b.db")))
+    assert _count(tmp_path / "my copies" / "a b.db") == 500 and target.exists()

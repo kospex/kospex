@@ -8,6 +8,7 @@ import re
 import shutil
 import sqlite3
 import time
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -21,6 +22,15 @@ _BLOCKED = (5, 6)
 
 class BackupError(Exception):
     """Why a backup could not be done, as one line to show the user."""
+
+
+@dataclass(frozen=True)
+class Backup:
+    """A managed backup: one in the backup folder, named for this database."""
+    path: Path
+    taken: datetime
+    label: str | None
+    size: int
 
 
 def backup_dir(db_path: Path) -> Path:
@@ -49,6 +59,46 @@ def required_bytes(db_path: Path) -> int:
     """Free space wanted before copying: the database and its -wal, plus 10%."""
     paths = (Path(db_path), Path(f"{db_path}-wal"))
     return int(sum(p.stat().st_size for p in paths if p.exists()) * 1.1)
+
+
+def list_backups(db_path: Path) -> list[Backup]:
+    """This database's managed backups, newest first."""
+    pattern = rf"{re.escape(stem_for(db_path))}-(\d{{8}}-\d{{6}})(?:-({_LABEL}))?\.db"
+    folder = backup_dir(db_path)
+    found = []
+    for path in folder.iterdir() if folder.is_dir() else ():
+        match = re.fullmatch(pattern, path.name)
+        if not match or not path.is_file():
+            continue
+        try:
+            taken = datetime.strptime(match.group(1), _TIME_FORMAT)
+        except ValueError:  # digits that are not a date: not one of ours
+            continue
+        found.append(Backup(path, taken, match.group(2), path.stat().st_size))
+    return sorted(found, key=lambda b: (b.taken, b.path.name), reverse=True)
+
+
+def prune_candidates(db_path: Path, keep: int) -> list[Backup]:
+    """The unlabelled backups beyond the newest `keep`. Deletes nothing.
+
+    A labelled backup was kept for a reason, so it is never a candidate.
+    """
+    if keep < 1:
+        raise BackupError("Keep at least one backup")
+    return [b for b in list_backups(db_path) if b.label is None][keep:]
+
+
+def unmanaged_files(db_path: Path) -> list[Path]:
+    """Files beside the database that look like hand-made copies of it."""
+    db_path = Path(db_path)
+    name = db_path.name
+    sidecars = {name + suffix for suffix in SIDECARS}
+    if not db_path.parent.is_dir():
+        return []
+    return sorted(
+        p for p in db_path.parent.iterdir()
+        if p.name.startswith((f"{name}.", f"{name}-"))
+        and p.name not in sidecars and p.is_file())
 
 
 def take_backup(db_path: Path, target: Path, busy_limit: float = 60.0) -> Path:
