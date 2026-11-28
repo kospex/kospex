@@ -1,0 +1,69 @@
+import sqlite3
+
+import pytest
+from click.testing import CliRunner
+
+import kospex_schema as KospexSchema
+from kospex.habitat_config import HabitatConfig
+
+
+@pytest.fixture
+def run(tmp_path, monkeypatch):
+    monkeypatch.setenv("KOSPEX_HOME", str(tmp_path))
+    monkeypatch.setenv("KOSPEX_DB", str(tmp_path / "kospex.db"))
+    HabitatConfig.reset_instance()
+    from kospex_cli import cli
+    KospexSchema.connect_or_create_kospex_db().conn.close()
+    monkeypatch.setitem(KospexSchema.LAST_BOOTSTRAP, "was_empty", False)
+    return lambda *args: CliRunner().invoke(cli, ["db", *args])
+
+
+def test_status(run, tmp_path):
+    (tmp_path / "kospex.db.bak").write_bytes(b"x" * 10)
+    result = run("status")
+    assert result.exit_code == 0, result.output
+    for text in (str(tmp_path / "kospex.db"), "Journal mode", sqlite3.sqlite_version,
+                 "not managed"):
+        assert text in result.output
+
+
+def test_backup_then_list(run, tmp_path):
+    result = run("backup", "-label", "first")
+    assert result.exit_code == 0, result.output
+    made = list((tmp_path / "backups").iterdir())
+    assert len(made) == 1 and made[0].name.endswith("-first.db")
+    assert made[0].name in run("backup", "-list").output
+
+
+def test_prune_is_a_dry_run_without_apply(run, tmp_path):
+    (tmp_path / "backups").mkdir()
+    for day in (1, 2):
+        (tmp_path / "backups" / f"kospex-2026110{day}-000000.db").write_bytes(b"x")
+    old = tmp_path / "backups" / "kospex-20261101-000000.db"
+    assert old.name in run("backup", "-prune", "-keep", "1").output and old.exists()
+    assert run("backup", "-prune", "-keep", "1", "-apply").exit_code == 0 and not old.exists()
+
+
+@pytest.mark.parametrize("args", [
+    ["-list", "-prune"], ["-prune"], ["-keep", "1"], ["-apply"], ["-list", "-label", "x"],
+    ["-prune", "-keep", "0"], ["-prune", "-keep", "-1"],
+])
+def test_bad_option_combinations(run, tmp_path, args):
+    result = run("backup", *args)
+    assert result.exit_code == 2, result.output
+    assert not (tmp_path / "backups").exists()
+
+
+def test_backups_is_a_file(run, tmp_path):
+    (tmp_path / "backups").write_text("oops")
+    result = run("backup")
+    assert result.exit_code == 1 and "Traceback" not in result.output
+    assert isinstance(result.exception, SystemExit)
+
+
+@pytest.mark.parametrize("command", ["status", "backup"])
+def test_a_database_this_run_created_counts_as_missing(run, monkeypatch, tmp_path, command):
+    monkeypatch.setitem(KospexSchema.LAST_BOOTSTRAP, "was_empty", True)
+    result = run(command)
+    assert result.exit_code == 1 and "No database" in result.output
+    assert not (tmp_path / "backups").exists()
