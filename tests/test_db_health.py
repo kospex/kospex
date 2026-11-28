@@ -21,6 +21,7 @@ def test_status_on_a_missing_db(tmp_path, monkeypatch):
     assert status["exists"] is False
     assert status["pending_count"] == 0
     assert status["version"] == "unknown"
+    assert status["journal_mode"] is None
 
 
 def test_status_does_not_create_the_db(tmp_path, monkeypatch):
@@ -49,6 +50,7 @@ def test_status_on_a_fresh_db_is_current(tmp_path, monkeypatch):
     assert status["created_this_run"] is True
     assert status["migrations_applied_this_run"] == 13
     assert status["migration_error"] is None
+    assert status["journal_mode"] in ("delete", "wal")
 
 
 def test_status_reports_pending_on_a_behind_db(tmp_path, monkeypatch):

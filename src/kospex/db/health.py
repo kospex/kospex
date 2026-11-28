@@ -23,6 +23,7 @@ def db_status(db=None) -> dict:
     import sqlite_utils
     import kospex_schema as KospexSchema
     import kospex_utils as KospexUtils
+    from kospex.db.journal import journal_mode
     from kospex.db.migrator import Migrator, _current_version
 
     path = KospexUtils.get_kospex_db_path()
@@ -34,6 +35,7 @@ def db_status(db=None) -> dict:
         "exists": exists,
         "writable": os.access(path, os.W_OK) if exists else os.access(parent, os.W_OK),
         "version": "unknown",
+        "journal_mode": None,
         "applied_count": 0,
         "pending_count": 0,
         "pending_ids": [],
@@ -51,6 +53,7 @@ def db_status(db=None) -> dict:
         db = sqlite_utils.Database(path)
 
     status["version"] = _current_version(db)
+    status["journal_mode"] = journal_mode(db.conn)
 
     migrator = Migrator(db)
     try:

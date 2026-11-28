@@ -2318,6 +2318,10 @@ def status():
         db_info = db_status()
         print(f"Path:\t\t{db_info['path']}")
         print(f"Version:\t{db_info['version']}")
+        if mode := db_info["journal_mode"]:
+            print(f"Journal mode:\t{mode}")
+            if mode == "delete":
+                print("\t\tReading can block writing. To change: kospex db journal-mode wal")
         print(f"Applied:\t{db_info['applied_count']} migration(s)")
         if db_info["pending_count"]:
             print(f"Pending:\t{db_info['pending_count']} migration(s)")
