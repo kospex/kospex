@@ -50,7 +50,8 @@ the migrator wraps every migration in one.
 
 All three only ever act on the configured database (`HabitatConfig`). If it does not
 exist they say so and exit 1. Every `kospex` command creates a missing database at
-import, so "created by this run" (`LAST_BOOTSTRAP["created"]`) counts as not existing.
+import, so one that was empty before this run (`LAST_BOOTSTRAP["was_empty"]`) counts as
+not existing.
 CLI startup is not restructured, so a second run finds the empty database it left; `status`
 and `backup` print the database's path and repository count so that is visible.
 

@@ -114,3 +114,15 @@ def test_journal_mode_while_in_use(tmp_path):
     other.close()
     assert done.returncode == 1 and "kweb" in done.stderr
     assert _mode(db) == "wal"
+
+
+@pytest.mark.parametrize("existing", [True, False])
+def test_out_ending_in_a_slash_is_a_folder(run, tmp_path, existing):
+    folder = tmp_path / "copies"
+    if existing:
+        folder.mkdir()
+    result = run("backup", "-out", f"{folder}/")
+    assert result.exit_code == 0, result.output
+    assert folder.is_dir()
+    made = list(folder.iterdir())
+    assert len(made) == 1 and made[0].name.startswith("kospex-") and made[0].suffix == ".db"

@@ -2386,7 +2386,7 @@ def db_status_command():
 
 
 @db_group.command("backup")
-@click.option("-out", type=click.Path(path_type=Path), help="A file, or a folder to put it in.")
+@click.option("-out", type=click.Path(), help="A file, or a folder to put it in.")
 @click.option("-label", help="Why it was taken. Labelled backups are never pruned.")
 @click.option("-list", "show_list", is_flag=True, help="List the backups.")
 @click.option("-prune", is_flag=True, help="Delete old unlabelled backups (see -keep).")

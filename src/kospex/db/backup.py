@@ -42,17 +42,22 @@ def stem_for(db_path: Path) -> str:
     return Path(db_path).name.removesuffix(".db")
 
 
-def target_for(db_path: Path, out: Path | None = None, label: str | None = None,
+def target_for(db_path: Path, out: str | Path | None = None, label: str | None = None,
                now: datetime | None = None) -> Path:
-    """Where a backup goes: the backup folder, or `out` (a file or a folder)."""
+    """Where a backup goes: the backup folder, or `out` (a file or a folder).
+
+    `out` is a folder if it is one already, or is written with a trailing slash.
+    """
     if label is not None and not re.fullmatch(_LABEL, label):
         raise BackupError("A label is 1 to 40 characters from A-Z a-z 0-9 . _ -")
     name = f"{stem_for(db_path)}-{(now or datetime.now()).strftime(_TIME_FORMAT)}"
     name += f"-{label}.db" if label else ".db"
     if out is None:
         return backup_dir(db_path) / name
+    # Path() drops a trailing slash, so look before converting
+    folder = str(out).endswith(("/", os.sep))
     out = Path(out)
-    return out / name if out.is_dir() else out
+    return out / name if folder or out.is_dir() else out
 
 
 def required_bytes(db_path: Path) -> int:
