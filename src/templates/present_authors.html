@@ -33,7 +33,8 @@
                             <thead class="bg-gray-50">
                                 <tr>
                                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Author</th>
-                                    <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Last commit anywhere (days)</th>
+                                    <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Recent</th>
+                                    <thclass="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Last commit anywhere (days)</th>
                                 </tr>
                             </thead>
                             <tbody class="bg-white divide-y divide-gray-200">
@@ -43,7 +44,9 @@
                                         {% if p.email %}
                                         <a href="/developers/?author_email={{ p.email | urlencode }}" class="text-blue-600 hover:text-blue-800 underline">{{ p.email }}</a>
                                         {% else %}<span class="text-gray-500">(no email)</span>{% endif %}
-                                        {% if p.recent %}<span class="ml-2 inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">recent</span>{% endif %}
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-center" data-order="{{ 1 if p.recent else 0 }}">
+                                        {% if p.recent %}<span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">recent</span>{% endif %}
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right" data-order="{{ p.days }}">{{ p.days }}</td>
                                 </tr>
@@ -60,7 +63,7 @@
         {% include '_datatable_scripts.html' %}
         <script>
             $(document).ready(function () {
-                $("#myTable").DataTable({ order: [[1, "asc"]], pageLength: 25 });
+                $("#myTable").DataTable({ order: [[2, "asc"]], pageLength: 25 });
             });
         </script>
     </body>

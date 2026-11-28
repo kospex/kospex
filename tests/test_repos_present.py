@@ -97,6 +97,17 @@ def test_the_list_is_the_people_behind_the_number(estate, kweb):
     assert 'aria-label="Breadcrumb"' in html and "Present authors" in html
 
 
+def test_recent_has_its_own_column(estate, kweb):
+    html = _people(kweb, LEGACY).body.decode()
+    assert ">Recent</th>" in html
+    rows = re.findall(r"<tr class=\"hover:bg-gray-50\">(.*?)</tr>", html, re.S)
+    cells = [re.findall(r"<td[^>]*>(.*?)</td>", row, re.S) for row in rows]
+    assert [len(c) for c in cells] == [3, 3]
+    # new@ is recent, slow@ is not: the mark is in the second column only
+    assert [">recent</span>" in c[0] for c in cells] == [False, False]
+    assert [">recent</span>" in c[1] for c in cells] == [True, False]
+
+
 def test_every_number_matches_its_list(estate, kweb):
     for row in _repos(kweb).context["data"]:
         listed = _people(kweb, row["_repo_id"]).context["people"]
