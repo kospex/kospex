@@ -823,7 +823,7 @@ class KospexQuery:
         stats = {row["_repo_id"]: row for row in self.kospex_db.query(
             f"""WITH source AS ({source})
             SELECT repo AS _repo_id, SUM(commits) AS commits,
-            COUNT(NULLIF(email, '')) AS authors, MAX(last_commit) AS last_commit
+            COUNT(email) AS authors, MAX(last_commit) AS last_commit
             FROM source GROUP BY repo""",
             source_params,
         )}
@@ -844,7 +844,7 @@ class KospexQuery:
         source, params = self._developer_source(
             {}, True, "author_email", None, datetime.now(timezone.utc))
         sql = f"""WITH source AS ({source})
-            SELECT repo, COUNT(NULLIF(email, '')) FROM source
+            SELECT repo, COUNT(email) FROM source
             WHERE julianday(last_commit) > julianday(?)
             GROUP BY repo"""
         found = self.kospex_db.execute(

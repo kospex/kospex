@@ -29,7 +29,7 @@ def parse_list_params(query_params):
     """
     status = parse_status(query_params)
 
-    sort =query_params.get("sort") or "last_seen"
+    sort = query_params.get("sort") or "last_seen"
     if sort not in SORT_DEFAULT_DIRECTION:
         raise ValueError(f"sort must be one of: {', '.join(SORT_DEFAULT_DIRECTION)}.")
 

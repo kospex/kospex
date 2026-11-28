@@ -104,6 +104,40 @@ def test_active_devs_from_stats_ignores_the_snapshot_column(db):
     assert "github.com~acme~web" not in kq.active_devs_from_stats()
 
 
+def _blank_author_commit(db):
+    server, owner, repo = REPOS["github.com~acme~api"]
+    db["commits"].insert({
+        "hash": "blank", "_repo_id": "github.com~acme~api", "_git_server": server,
+        "_git_owner": owner, "_git_repo": repo, "author_email": "",
+        "committer_email": "dev@example.com", "author_when": _when(5),
+        "committer_when": _when(5), "parents": 1, "_files": 1})
+    KospexQuery(kospex_db=db).update_developer_stats("github.com~acme~api")
+
+
+def test_a_blank_author_email_is_still_an_author(db):
+    _blank_author_commit(db)
+    kq = KospexQuery(kospex_db=db)
+    expected = {r["_repo_id"]: r["authors"] for r in kq.repos()}
+    assert expected["github.com~acme~api"] == 4  # dev, old, tz and the blank one
+    assert {r["_repo_id"]: r["authors"] for r in kq.repo_summaries()} == expected
+    assert kq.active_devs_from_stats()["github.com~acme~api"] == 3  # not old
+
+
+@pytest.mark.parametrize("gap", [
+    "DELETE FROM developer_stats WHERE _repo_id = 'github.com~acme~api'",
+    "UPDATE developer_stats SET last_authored = NULL WHERE _repo_id = 'github.com~acme~api'",
+], ids=["repo without stats", "repo not rebuilt"])
+def test_a_gap_repo_keeps_its_active_and_developer_figures(db, gap):
+    _blank_author_commit(db)
+    kq = KospexQuery(kospex_db=db)
+    active, counts = kq.active_devs_from_stats(), kq.developer_status_counts({})
+    assert active["github.com~acme~api"], "an inactive repo would prove nothing"
+    db.execute(gap)
+    db.conn.commit()
+    assert kq.active_devs_from_stats() == active
+    assert kq.developer_status_counts({}) == counts
+
+
 # --- the /repos/ route -------------------------------------------------------
 
 @pytest.fixture
