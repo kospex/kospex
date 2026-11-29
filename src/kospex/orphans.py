@@ -33,7 +33,7 @@ being here.
 
 Design: changes/202611-orphans-author-bots-refresh.md
 """
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from kospex import staleness
 from kospex_git import KospexGit
@@ -163,6 +163,24 @@ def report(kq, repo_ids, repos, is_bot, days=90, here_days=365, window=None,
                     "active_days": days, "active_in": active_in})
         rows.append(row)
     return rows
+
+
+def present_authors(kq, repo_id, is_bot, here_days=365):
+    """The people behind report()'s ``present`` for one repo, estate-wide.
+
+    [{"email", "last", "days"}], most recently seen first. "last" and "days" are
+    of their latest commit in any synced repo.
+    """
+    today = datetime.now(timezone.utc).date()
+    last_active = kq.author_last_active(here_days)
+    here = (today - timedelta(days=here_days)).isoformat()
+    people = [
+        {"email": email, "last": last_active[email],
+         "days": (today - date.fromisoformat(last_active[email])).days}
+        for email in kq.repo_author_emails([repo_id])[repo_id]
+        if not is_bot(email) and last_active.get(email, "") > here
+    ]
+    return sorted(people, key=lambda p: (p["days"], p["email"] or ""))
 
 
 def counts(rows):

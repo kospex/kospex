@@ -2,12 +2,11 @@
 
 Commits, authors, last commit, developer statuses and active developers come
 from developer_stats. Committers are not stored there, so they are still
-counted from commits. When developer_stats_coverage() reports a gap the page
-uses the commits queries instead.
+counted from commits. A repo whose stats are missing or out of date is read
+from commits instead.
 
-Results are compared with repos() and developers() on the same DB.
+Results are compared with repos() on the same DB.
 """
-from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -15,7 +14,6 @@ from starlette.requests import Request
 
 import kospex_schema as KospexSchema
 from kospex_query import KospexQuery
-from kospex_utils import repo_stats
 
 REPOS = {
     "github.com~acme~api": ("github.com", "acme", "api"),
@@ -106,6 +104,40 @@ def test_active_devs_from_stats_ignores_the_snapshot_column(db):
     assert "github.com~acme~web" not in kq.active_devs_from_stats()
 
 
+def _blank_author_commit(db):
+    server, owner, repo = REPOS["github.com~acme~api"]
+    db["commits"].insert({
+        "hash": "blank", "_repo_id": "github.com~acme~api", "_git_server": server,
+        "_git_owner": owner, "_git_repo": repo, "author_email": "",
+        "committer_email": "dev@example.com", "author_when": _when(5),
+        "committer_when": _when(5), "parents": 1, "_files": 1})
+    KospexQuery(kospex_db=db).update_developer_stats("github.com~acme~api")
+
+
+def test_a_blank_author_email_is_still_an_author(db):
+    _blank_author_commit(db)
+    kq = KospexQuery(kospex_db=db)
+    expected = {r["_repo_id"]: r["authors"] for r in kq.repos()}
+    assert expected["github.com~acme~api"] == 4  # dev, old, tz and the blank one
+    assert {r["_repo_id"]: r["authors"] for r in kq.repo_summaries()} == expected
+    assert kq.active_devs_from_stats()["github.com~acme~api"] == 3  # not old
+
+
+@pytest.mark.parametrize("gap", [
+    "DELETE FROM developer_stats WHERE _repo_id = 'github.com~acme~api'",
+    "UPDATE developer_stats SET last_authored = NULL WHERE _repo_id = 'github.com~acme~api'",
+], ids=["repo without stats", "repo not rebuilt"])
+def test_a_gap_repo_keeps_its_active_and_developer_figures(db, gap):
+    _blank_author_commit(db)
+    kq = KospexQuery(kospex_db=db)
+    active, counts = kq.active_devs_from_stats(), kq.developer_status_counts({})
+    assert active["github.com~acme~api"], "an inactive repo would prove nothing"
+    db.execute(gap)
+    db.conn.commit()
+    assert kq.active_devs_from_stats() == active
+    assert kq.developer_status_counts({}) == counts
+
+
 # --- the /repos/ route -------------------------------------------------------
 
 @pytest.fixture
@@ -139,7 +171,7 @@ def _forbid(monkeypatch, *names):
 def test_the_page_reads_developer_stats(kweb, monkeypatch, query, scope):
     kq = KospexQuery()
     expected = {r["_repo_id"]: r for r in kq.repos(**scope)}
-    statuses = repo_stats(kq.developers(**scope), "last_commit")
+    statuses = kq.developer_status_counts(scope)
     active = kq.active_devs_from_stats()
     _forbid(monkeypatch, "repos", "developers", "active_devs")
 
@@ -150,19 +182,31 @@ def test_the_page_reads_developer_stats(kweb, monkeypatch, query, scope):
         for column in ("commits", "authors", "committers", "last_commit", "status"):
             assert row[column] == expected[row["_repo_id"]][column], column
         assert row["active_devs"] == active.get(row["_repo_id"], 0)
-    assert Counter(context["developer_status"]) == Counter(statuses)
+    assert [d["count"] for d in context["dev_counts"]] == [
+        statuses[band] for band in ("active", "aging", "stale", "unmaintained")]
 
 
 @pytest.mark.parametrize("gap", [
     "DELETE FROM developer_stats WHERE _repo_id = 'github.com~acme~web'",
     "UPDATE developer_stats SET last_authored = NULL WHERE _repo_id = 'github.com~acme~web'",
 ], ids=["repo without stats", "repo not rebuilt"])
-def test_the_page_falls_back_to_commits_when_stats_have_gaps(db, kweb, monkeypatch, gap):
+def test_a_gap_repo_is_read_from_commits_and_the_rest_from_stats(db, kweb, monkeypatch, gap):
+    kq = KospexQuery(kospex_db=db)
+    expected = {r["_repo_id"]: r for r in kq.repos()}
+    active = kq.active_devs_from_stats()
     db.execute(gap)
+    # Proof the other repos still come from developer_stats
+    db.execute("UPDATE developer_stats SET total_commits = 1000 "
+               "WHERE _repo_id = 'github.com~acme~api' AND author_email = 'old@example.com'")
     db.conn.commit()
-    expected = KospexQuery().repos()
-    _forbid(monkeypatch, "repo_summaries", "developer_statuses", "active_devs_from_stats")
+    _forbid(monkeypatch, "repos", "developers", "active_devs")
 
-    context = _page(kweb)
+    rows = {r["_repo_id"]: r for r in _page(kweb)["data"]}
 
-    assert [r["commits"] for r in context["data"]] == [r["commits"] for r in expected]
+    assert set(rows) == set(expected)
+    web = "github.com~acme~web"
+    for column in ("commits", "authors", "committers", "last_commit", "status"):
+        assert rows[web][column] == expected[web][column], column
+    assert rows["github.com~acme~api"]["commits"] == 1000 + 3  # old, then dev 2 + tz 1
+    assert {k: v["active_devs"] for k, v in rows.items()} == {
+        k: active.get(k, 0) for k in expected}

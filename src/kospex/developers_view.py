@@ -1,4 +1,4 @@
-"""Query-string parsing, URLs and paging for kweb's /developers/ page."""
+"""Query-string parsing, URLs and paging for kweb's /developers/ and /repos/ pages."""
 from urllib.parse import quote, urlencode
 
 # Lists up to this long are shown whole; longer ones are paged, and a longer
@@ -13,15 +13,21 @@ SORT_DEFAULT_DIRECTION = {
     "last_seen": "asc", "commits": "desc", "repos": "desc", "email": "asc"}
 
 
+def parse_status(query_params):
+    """The ?status= value, lower-cased, or None. ValueError for any other."""
+    status = (query_params.get("status") or "").strip().lower() or None
+    if status and status not in STATUSES:
+        raise ValueError(f"status must be one of: {', '.join(STATUSES)}.")
+    return status
+
+
 def parse_list_params(query_params):
     """{"status", "q", "sort", "dir", "page"} from a query string.
 
     Raises ValueError, with a message fit to show, for a value that isn't one
     the page offers.
     """
-    status = (query_params.get("status") or "").strip().lower() or None
-    if status and status not in STATUSES:
-        raise ValueError(f"status must be one of: {', '.join(STATUSES)}.")
+    status = parse_status(query_params)
 
     sort = query_params.get("sort") or "last_seen"
     if sort not in SORT_DEFAULT_DIRECTION:
@@ -39,15 +45,25 @@ def parse_list_params(query_params):
             "sort": sort, "dir": direction, "page": int(page)}
 
 
-def developers_url(scope, **params):
-    """A /developers/ URL: the scope in the path, everything else in the query.
+def _scoped_url(page, scope, params):
+    """A list page URL: the scope in the path, everything else in the query.
 
     scope is {} or one of server, org_key, repo_id. Empty params are left out.
     """
     value = next(iter(scope.values()), "")
     query = urlencode({key: val for key, val in params.items() if val})
-    url = f"/developers/{quote(value, safe='~')}"
+    url = f"/{page}/{quote(value, safe='~')}"
     return f"{url}?{query}" if query else url
+
+
+def developers_url(scope, **params):
+    """A /developers/ URL for the scope."""
+    return _scoped_url("developers", scope, params)
+
+
+def repos_url(scope, **params):
+    """A /repos/ URL for the scope."""
+    return _scoped_url("repos", scope, params)
 
 
 def page_window(total, page):

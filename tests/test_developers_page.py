@@ -505,9 +505,9 @@ def _summary(kweb, id=None):
 def test_summary_developer_circles_open_the_list_in_the_same_scope(estate, id, base):
     html = _summary(estate, id)
     links = re.findall(r'<a href="([^"]*)"[^>]*data-status-circle', html)
-    # Developers only: there is no repository list per status to link to
-    assert links == [f"{base}?status={status}"
-                     for status in ("active", "aging", "stale", "unmaintained")]
+    # The developer circles come first, then the repository ones
+    assert links[:4] == [f"{base}?status={status}"
+                         for status in ("active", "aging", "stale", "unmaintained")]
     # The total above them stays in the same scope too
     assert re.search(rf'Total:\s*<a href="{re.escape(base)}"', html)
 
@@ -515,7 +515,7 @@ def test_summary_developer_circles_open_the_list_in_the_same_scope(estate, id, b
 def test_a_summary_circle_opens_a_list_of_the_size_it_shows(estate):
     html = _summary(estate, "github.com~acme")
     shown = re.findall(
-        r'<a href="[^"]*status=(\w+)"[^>]*data-status-circle.*?title="([\d,]+) \w+"',
+        r'<a href="/developers/[^"]*status=(\w+)"[^>]*data-status-circle.*?title="([\d,]+) \w+"',
         html, re.S)
     assert len(shown) == 4
     for status, count in shown:
@@ -534,10 +534,9 @@ def test_hovering_a_summary_developer_circle_marks_it(estate):
         assert f"{link} [data-circle-name]" in style
     assert "box-shadow: 0 0 0 3px #fff, 0 0 0 5px #111827" in style
     assert "text-decoration: underline" in style
-    # What the rules point at is there once per developer circle, and nowhere
-    # in the repository circles, which are not links
+    # What the rules point at is there once per circle: developers and repositories
     for marker in ("data-circle ", "data-circle-name>"):
-        assert len(re.findall(rf"<div [^<]*{marker}", html)) == 4, marker
+        assert len(re.findall(rf"<div [^<]*{marker}", html)) == 8, marker
 
 
 def _crumbs(html):

@@ -39,6 +39,24 @@ No database migration.
 - **The developer circles on the summary page (and `/`) are links** to that status's list,
   in the same repo, org or server. The "Total" above them now keeps that scope too.
 - A summary for a server, org or repo has a breadcrumb saying so.
+- **kweb `/repos/` shows status circles above the list**, scoped by the path
+  (`/repos/github.com~acme`). Each opens that status's repositories (`?status=`), which
+  `/repos/` ignored before; an unknown status is now a 400.
+- **The repository circles on the summary page (and `/`) are links** to those lists, in
+  the same server or org, and the repository "Total" keeps that scope.
+- On `/repos/`, a one-line developer count, linking to each developer list, replaces the
+  "Developer Status" and "Repo Maintenance Status" tables. Server and org pages have a
+  breadcrumb. With a status open, the line counts the developers of the listed repos,
+  by their latest commit in any repository on the page's server or org.
+- **`/repos/` has a Present column**: the repository's authors who committed to any synced
+  repository in the last 365 days, by the `/orphans/` rules. A number lists them with
+  each one's status, under the repository's own; otherwise it reads Orphaned or No authors.
+- `/orphans/` calls its "Active" column **Recent**. The CLI and CSV are unchanged.
+- Repository names on the all-repositories and server pages are `org/repo`.
+- **A repository in `/repos/` (`/repos/{repo_id}` or `?repo_id=`) redirects to its
+  `/repo/` page.** It listed every repository before.
+- A repository whose developer stats are missing or out of date no longer makes `/repos/`
+  read all commits; only that repository is read from them.
 - **The developer view lists technology by language**, as the repo view does, instead of
   by file extension. Each path in the developer's history is named, so files since
   deleted or moved are still counted; paths that can't be named show as `Unknown`.
