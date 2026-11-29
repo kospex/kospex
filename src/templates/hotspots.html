@@ -44,7 +44,8 @@
                     <p class="text-gray-600">
                         How often each file has changed, with its size and
                         complexity. Commits and authors are for all time; lines
-                        and complexity are as at the last sync.
+                        and complexity are as at the last sync. Lines includes
+                        comments and blank lines, Code does not.
                     </p>
                 </div>
             </div>
@@ -116,6 +117,11 @@
                                         class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"
                                     >
                                         Lines
+                                    </th>
+                                    <th
+                                        class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"
+                                    >
+                                        Code
                                     </th>
                                     <th
                                         class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"
@@ -197,6 +203,13 @@
                                         data-order="{{ row['Lines'] if known and row['Lines'] is not none else -1 }}"
                                     >
                                         {% if not known %}-{% elif row['Lines'] is none %}<span class="text-gray-500">not counted</span>{% else %}{{ row['Lines'] }}{% endif %}
+                                    </td>
+
+                                    <td
+                                        class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right font-mono"
+                                        data-order="{{ row['Code'] if known and row['Code'] is not none else -1 }}"
+                                    >
+                                        {% if not known %}-{% elif row['Code'] is none %}<span class="text-gray-500">not counted</span>{% else %}{{ row['Code'] }}{% endif %}
                                     </td>
 
                                     {% set complexity = row['Complexity'] %}

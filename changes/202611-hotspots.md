@@ -24,6 +24,8 @@ The page still works from live queries.
 - Deleted files are hidden, with a "Show deleted files" link. Until renames are merged,
   old names of renamed files count as deleted.
 - The page has breadcrumbs, and its headings say what the figures cover.
+- A Code column sits beside Lines, which is total lines. It is scc's figure, so a count
+  of our own, which fills `Lines` only, leaves it "not counted".
 
 Not done: a row limit, a language filter beyond the table's search box, rename merging,
 and our own line counts.

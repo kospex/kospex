@@ -26,7 +26,8 @@ No database migration.
 - **kweb's hotspots page is clearer.** Complexity reads "not rated" for files such as
   Markdown and JSON instead of 0, and "not counted" replaces `None` for lines. Deleted
   files, including the old names of renamed ones, are hidden until you ask for them. The
-  page has breadcrumbs and says what its figures cover.
+  page has breadcrumbs, a **Code** column (lines without comments and blanks) beside
+  Lines, and says what its figures cover.
 - **New databases use SQLite's WAL mode**, so reading no longer blocks writing. Existing
   databases keep their mode until you run `kospex db journal-mode wal -apply`. Copying
   `kospex.db` is not a backup in WAL mode: use `kospex db backup`.
