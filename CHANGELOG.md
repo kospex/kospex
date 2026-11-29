@@ -15,11 +15,6 @@ No database migration.
   running, with `-list` and `-prune`) and `journal-mode`. See
   [The kospex database](https://docs.kospex.io/database).
 
-### Fixed
-
-- Developer stats and org sync listings take the write lock before reading, so in WAL
-  mode another writer can no longer make them fail with `database is locked`.
-
 ### Changed
 
 - **New databases use SQLite's WAL mode**, so reading no longer blocks writing. Existing
@@ -83,6 +78,8 @@ No database migration.
 
 ### Fixed
 
+- Developer stats and org sync listings take the write lock before reading, so in WAL
+  mode another writer can no longer make them fail with `database is locked`.
 - `/developers/` ignored a server scope and listed every developer.
 - `/developers/active/{repo_id}` listed nobody.
 - The active developer count on `/repos/` compared commit timestamps as text, so timezone
