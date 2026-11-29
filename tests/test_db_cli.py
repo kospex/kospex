@@ -31,6 +31,18 @@ def test_status(run, tmp_path):
         assert text in result.output
 
 
+@pytest.mark.parametrize("command", ["status", "backup"])
+def test_a_read_error_is_shown_and_logged(run, tmp_path, caplog, command):
+    conn = sqlite3.connect(tmp_path / "kospex.db")
+    conn.execute("DROP TABLE repos")
+    conn.close()
+    result = run(command)
+    assert result.exit_code == 0, result.output
+    for text in ("Could not read the repository count", "no such table: repos"):
+        assert text in result.stderr
+        assert text in caplog.text
+
+
 def test_backup_then_list(run, tmp_path):
     result = run("backup", "-label", "first")
     assert result.exit_code == 0, result.output

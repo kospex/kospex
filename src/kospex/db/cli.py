@@ -14,6 +14,7 @@ from pathlib import Path
 import click
 
 import kospex_schema as KospexSchema
+import kospex_utils as KospexUtils
 from kospex.habitat_config import HabitatConfig
 
 
@@ -55,8 +56,12 @@ def _mode_and_repos(path):
     try:
         mode = journal_mode(conn)
         repos = conn.execute(f"SELECT COUNT(*) FROM {KospexSchema.TBL_REPOS}").fetchone()[0]
-    except sqlite3.Error:
-        pass
+    except sqlite3.Error as exc:
+        # Shown but not fatal: the rest of the status, or the backup, still works
+        what = "journal mode" if mode is None else "repository count"
+        message = f"Could not read the {what} from {path}: {exc}"
+        KospexUtils.get_kospex_logger("kospex").error(message)
+        click.echo(f"Error: {message}", err=True)
     finally:
         conn.close()
     return mode, repos
