@@ -124,7 +124,7 @@ work with `-prune`.
 
 ### `kospex db journal-mode [wal|delete] [-apply]`
 
-- With no mode, print the current one.
+- With no mode, print the current one and the command that changes it.
 - With a mode and no `-apply`, say what would change. For `wal`, include the caveats
   below and suggest `kospex db backup`.
 - With `-apply`, switch, then read the mode back and fail if it is not what was asked.
@@ -198,7 +198,9 @@ both modes:
 - `src/kospex/db/journal.py`: read and switch the mode.
 - `src/kospex/db/transaction.py`: a transaction that takes the write lock first.
 - `src/kospex/db/health.py`: `journal_mode`.
-- `src/kospex_cli.py`: the `db` group.
+- `src/kospex/db/cli.py` (new): the `db` group. It must not import `kospex_cli`.
+- `src/kospex_cli.py`: registers the group, passes its connection in `ctx.obj["db_conn"]`
+  and shows the journal mode in `system-status`.
 - `src/kospex_schema.py`: WAL for new databases.
 - Keep imports inside functions where `kospex.db` would otherwise cycle.
 

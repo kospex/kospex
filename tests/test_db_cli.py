@@ -104,6 +104,21 @@ def test_journal_mode_round_trip(tmp_path):
     assert "delete" in _kospex(tmp_path, "db", "journal-mode").stdout
 
 
+@pytest.mark.parametrize("mode, expected", [
+    ("delete", ["Current mode: delete", "Reading can block writing.",
+                "To see how to change to WAL mode run: kospex db journal-mode wal"]),
+    ("wal", ["Current mode: wal",
+             "To see how to change back to delete mode run: kospex db journal-mode delete"]),
+])
+def test_journal_mode_says_how_to_change_it(tmp_path, mode, expected):
+    _kospex(tmp_path, "system-status")
+    _kospex(tmp_path, "db", "journal-mode", mode, "-apply")
+    done = _kospex(tmp_path, "db", "journal-mode")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert [line for line in done.stdout.splitlines() if line] == expected
+    assert _mode(tmp_path / "kospex.db") == mode
+
+
 def test_journal_mode_while_in_use(tmp_path):
     _kospex(tmp_path, "system-status")
     db = tmp_path / "kospex.db"

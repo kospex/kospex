@@ -7,7 +7,7 @@ its journal mode.
 ```bash
 kospex db status          # size, journal mode, schema version, free disk, backups
 kospex db backup          # a verified, single-file backup
-kospex db journal-mode    # print the journal mode
+kospex db journal-mode    # the journal mode, and how to change it
 ```
 
 These work whether or not the database schema is up to date.
