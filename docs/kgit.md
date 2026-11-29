@@ -535,3 +535,268 @@ kospex, on any git server, ignoring case:
 
 GitLab nested groups work as `gitlab.com/group/subgroup` or by their org key,
 `gitlab.com~group~~subgroup`. A name without `--org` is always read as a repo id.
+
+## integrity
+
+`kgit pull --check` says which clones are due a pull. `kgit integrity` says
+whether what kospex holds can be trusted: whether each clone still follows its
+remote, and whether the database has the commits in the clone.
+
+```bash
+kgit integrity --all                      # every repo
+kgit integrity --org acme                 # or --server HOST, or one repo id
+kgit integrity --all --offline            # no network
+kgit integrity --all --no-prompt          # unattended: fail instead of asking for a password
+```
+
+It takes the same scopes as `kgit pull`. It changes nothing: for each finding it
+prints the commands to run, where there are some. See
+[What to do about each finding](#what-to-do-about-each-finding).
+
+| Finding | Meaning |
+|---|---|
+| `LOST` | commits in the clone that a normal sync will skip |
+| `GONE` | the branch the clone tracks was deleted on the remote |
+| `BRANCH` | the clone isn't on the remote's default branch |
+| `DETACHED` | no branch is checked out |
+| `NO UPSTREAM` | the branch tracks nothing on a remote |
+| `REWRITTEN` | the remote's history was rewritten, and the clone still has the commits it dropped |
+| `LOCAL` | the clone has commits that aren't on the tracked branch |
+| `NOT IN HEAD` | the database has commits the branch no longer contains |
+| `OLD DATA` | commits stored by a kospex older than 0.1.0 |
+| `MOVED` | the clone's origin now gives another repo id; a sync stores it there |
+| `SHALLOW` | the clone's history is cut off |
+| `NO CLONE` | there is no clone at the recorded path |
+| `NOT CHECKED` | the remote or the clone couldn't be read |
+| `BEHIND` | the remote has commits the clone doesn't |
+| `NOT SYNCED` | commits in the clone that aren't in the database yet; the next sync adds them |
+
+**Exit status:** 1 if any repo has a finding that a pull won't put right, which
+is every finding except `BEHIND` and `NOT SYNCED`. A `BEHIND` clone that also has
+its own commits is reported as `LOCAL` or `REWRITTEN` too.
+
+### What to do about each finding
+
+The commands `kgit integrity` prints are a starting point, not the whole repair,
+and some findings print none. This section covers each one.
+
+`PATH` is the clone, `REPO_ID` the repo's id and `BRANCH` the remote's default
+branch.
+
+#### Fix them in this order
+
+A repo can have several findings, and an early one can cause the later ones. Run
+`kgit integrity REPO_ID` again after each step.
+
+1. **The clone itself:** `NO CLONE`, `MOVED`, `SHALLOW`, `NOT CHECKED`
+2. **What is checked out:** `DETACHED`, `NO UPSTREAM`, `GONE`, `BRANCH`,
+   `REWRITTEN`, `LOCAL`
+3. **Catch up:** `BEHIND`, `NOT SYNCED`
+4. **Repair the database:** `LOST`, `OLD DATA`
+5. **What is left over:** `NOT IN HEAD`
+
+**Don't re-read history (step 4) while the wrong thing is checked out** (step 2):
+a re-sync reads only what is checked out. While a step 2 finding stands, `kgit
+integrity` says "fix the checkout before re-syncing" instead of printing those
+commands. If the checkout is deliberate, such as a branch you mean to follow, the
+commands are below.
+
+#### Re-reading a clone's whole history
+
+`LOST`, `OLD DATA` and `SHALLOW` need this. A normal sync only reads commits
+dated since the newest one stored, so it can't repair older rows. Once the
+checkout is right, `kgit integrity` prints the two commands, using the Python
+that kospex is installed in:
+
+```bash
+python -c 'import sys; from kospex_core import Kospex; Kospex().sync_repo(sys.argv[1], from_date="1970-01-01T00:00:00Z")' PATH
+kospex sync-metadata -force -repo PATH
+```
+
+This adds and updates commits and removes none. On a large repository it takes a
+while.
+
+#### The clone itself
+
+**`NO CLONE`**: nothing is at the recorded path.
+
+- You still want the repo: clone it again with `kgit clone URL`.
+- You don't: remove its data, checking what would go first.
+
+```bash
+kreaper delete-repo -repo_id REPO_ID -dry-run
+kreaper delete-repo -repo_id REPO_ID -yes
+```
+
+**`MOVED`**: the clone's `origin` gives a different repo id from the one stored,
+so syncs now go to the new id.
+
+- The URL is wrong: correct it with `git -C PATH remote set-url origin URL`.
+- The repo really has moved: sync it under the new id with
+  `kospex sync-directory PATH`, check the new id's data, then delete the old id
+  as for `NO CLONE`. Deleting removes everything stored under the old id.
+
+**`SHALLOW`**: the history is cut off.
+
+```bash
+git -C PATH fetch --unshallow
+```
+
+Then re-read the whole history.
+
+**`NOT CHECKED`**: the remote or the clone couldn't be read, so nothing is known
+either way. The message says why. To see the error yourself, run
+`git -C PATH ls-remote origin` for the remote or `git -C PATH log -1` for the
+clone. Usual causes are expired credentials, no access, a repository that was
+deleted or renamed on the server, and a remote with no default branch.
+
+#### What is checked out
+
+**`DETACHED`**: a tag or a single commit is checked out, so a pull has nothing to
+follow. If you pinned it there on purpose, leave it.
+
+```bash
+git -C PATH status                  # says which tag or commit
+git -C PATH branch NAME HEAD        # only if the message says commits are on no branch
+git -C PATH switch BRANCH
+kgit pull REPO_ID
+kgit integrity REPO_ID
+```
+
+With `--offline` the `switch` command names the default branch the clone last
+knew, which may be out of date.
+
+**`NO UPSTREAM`**: the branch tracks nothing, so it can't be pulled. Either switch
+to the default branch (`git -C PATH switch BRANCH`), or say what this one tracks
+(`git -C PATH branch --set-upstream-to=origin/NAME`).
+
+**`GONE`** and **`BRANCH`**: the tracked branch was deleted, or isn't the remote's
+default.
+
+```bash
+git -C PATH fetch --prune origin
+git -C PATH remote set-head origin --auto
+git -C PATH switch BRANCH
+kgit pull REPO_ID
+kgit integrity REPO_ID
+```
+
+The last step matters: the new branch can hold commits older than the newest
+stored one, which then show as `LOST`. Commits that were only on the old branch
+show as `NOT IN HEAD`.
+
+If you meant to follow a branch other than the default, `BRANCH` will keep being
+reported.
+
+**`REWRITTEN`**: the remote dropped commits that the clone still has. This
+happens when a secret or other sensitive content is removed, and also with an
+ordinary rebase, squash or force-push. See what was dropped before changing
+anything:
+
+```bash
+git -C PATH log --oneline '@{upstream}..HEAD'
+```
+
+Then move the clone to the new history. **This discards the commits listed**, so
+if `LOCAL` is reported too, save your own work first.
+
+```bash
+git -C PATH reset --hard '@{upstream}'
+kgit pull REPO_ID
+kgit integrity REPO_ID              # expect NOT IN HEAD
+```
+
+If sensitive content was removed, delete the clone and clone it again instead: a
+reset leaves the old commits in the clone's files until git discards them.
+
+Before any fetch, a rewritten remote only shows as `BEHIND`. `kgit pull` then
+skips the repo because it can't fast-forward, and the next check says
+`REWRITTEN`.
+
+**`LOCAL`**: the clone has commits the tracked branch never had. Push them if
+they belong on the remote. If not, keep them on another branch if you want them
+(`git -C PATH branch NAME HEAD`), then
+`git -C PATH reset --hard '@{upstream}'`. Any that kospex had stored then show as
+`NOT IN HEAD`.
+
+#### Catch up
+
+**`BEHIND`**: the remote has newer commits. Run `kgit pull REPO_ID`. If it is
+skipped because it can't fast-forward, run `kgit integrity` again and deal with
+`REWRITTEN` or `LOCAL`.
+
+**`NOT SYNCED`**: the commits are in the clone but not yet in the database,
+usually because the clone was pulled without a sync. Run `kgit pull REPO_ID`, or
+`kospex sync-directory PATH` to sync without contacting the remote.
+
+#### Repair the database
+
+**`LOST`**: commits a normal sync will skip, because they are dated before the
+newest one stored. A branch merged later brings these, and a sync that stopped
+partway leaves them. Re-read the whole history.
+
+**`OLD DATA`**: see [how it is detected](#how-old-data-is-detected). Re-read the
+whole history. If some rows remain afterwards and `NOT IN HEAD` is also reported,
+they are commits the clone no longer has on this branch, which a re-read can't
+reach: handle them as below.
+
+#### What is left over
+
+**`NOT IN HEAD`**: the database has commits that the checked-out branch doesn't.
+The clone may be on another tag or branch than the one synced, or history was
+rewritten.
+
+1. Check what is checked out, with `git -C PATH status`. If it is wrong, switch
+   back and the finding goes.
+2. The finding gives a count, not the commits. To list them (the database is
+   `~/kospex/kospex.db` unless you have configured another):
+
+```bash
+sqlite3 ~/kospex/kospex.db "SELECT hash FROM commits WHERE _repo_id = 'REPO_ID'" | sort > stored.txt
+git -C PATH rev-list HEAD | sort > head.txt
+comm -23 stored.txt head.txt                    # stored, but not on this branch
+git -C PATH branch -a --contains HASH           # does another branch still have one?
+```
+
+3. If they should no longer be counted, remove the repo's commits and read them
+   again from the clone:
+
+```bash
+kreaper delete-repo -repo_id REPO_ID -table commits -dry-run    # what would go
+kreaper delete-repo -repo_id REPO_ID -table commits -yes
+kreaper delete-repo -repo_id REPO_ID -table commit_files -yes
+kgit pull REPO_ID
+```
+
+Leaving them is a valid choice: they still count in developer figures.
+
+kospex stores authors, dates, file paths and line counts, not file contents or
+commit messages. Removing commits this way is not secure erasure: other tables can
+still name a removed file, and so can database backups. Deleting the repo from
+every table (`kreaper delete-repo` without `-table`), then syncing a new clone,
+removes it from the live database's tables.
+
+### How `OLD DATA` is detected
+
+kospex records how many parents each commit has, which is how it tells a merge
+(more than one) from an ordinary commit. Versions before 0.1.0 never filled this
+in, so their rows have no value. `OLD DATA` is a count of the repo's stored
+commits where it is missing:
+
+```sql
+SELECT COUNT(*) FROM commits WHERE _repo_id = 'REPO_ID' AND parents IS NULL;
+```
+
+A first commit has no parents and is stored as `0`, so it isn't counted. The
+version is inferred from the missing value; kospex doesn't record which version
+stored a row. Pulling after an upgrade doesn't fill it in, because an
+incremental sync doesn't revisit stored commits. See
+[Refreshing data](refreshing-data) for what else differs in those rows.
+
+**The remote** is asked with `git ls-remote`, one call per repository, so a large
+estate takes minutes. With `--offline` nothing is asked, and `GONE`, `BRANCH` and
+`BEHIND` can't be seen: a clone whose remote changed its default branch looks
+healthy on disk.
+
+Only the checked-out branch is compared, as sync reads only that.
+

@@ -21,7 +21,7 @@ import kospex.github_export as GitHubExport
 import kospex.org_sync as OrgSync
 import kospex.org_sync_manifest as OrgSyncManifest
 import kospex.org_sync_command as OrgSyncCommand
-from kospex import staleness
+from kospex import integrity, staleness
 from kospex.habitat_config import HabitatConfig
 from kospex.run_lock import LockBusy, RunLock
 from kospex_bitbucket import (
@@ -1066,6 +1066,92 @@ def pull(all_flag, org, server, check, no_prompt, stale, repo_id):
     console.print(
         f"\nDone. updated={updated} up-to-date={current} skipped={skipped} failed={failed}"
     )
+
+
+def _printable(text):
+    """Paths, branch names and git errors are data: drop terminal control characters."""
+    return "".join(c if c.isprintable() else "?" for c in str(text))
+
+
+INTEGRITY_DOCS = "https://docs.kospex.io/kgit#what-to-do-about-each-finding"
+
+
+@cli.command("integrity")
+@click.option("--all", "all_flag", is_flag=True, default=False, help="All known repos")
+@click.option("--org", default=None, help="Scope to an org already in kospex, as for `kgit pull`")
+@click.option("--server", default=None, help="Scope to a git server, e.g. github.com")
+@click.option("--offline", is_flag=True, default=False,
+              help="Don't ask remotes; their branch problems won't be seen")
+@click.option("--no-prompt", "no_prompt", is_flag=True, default=False,
+              help="Non-interactive auth (fail fast) for unattended runs")
+@click.argument("repo_id", required=False, type=click.STRING)
+def integrity_command(all_flag, org, server, offline, no_prompt, repo_id):
+    """Check that clones follow their remotes and the DB has their commits.
+
+    Reports what it finds, with commands to fix it, and changes nothing. Exits 1
+    if any repo needs more than a pull.
+
+    \b
+    kgit integrity --all
+    kgit integrity --org acme --offline     no network
+    """
+    try:
+        repos = _resolve_pull_repos(kospex.kospex_query, repo_id=repo_id,
+                                    all_flag=all_flag, org=org, server=server)
+    except ValueError as e:
+        raise click.UsageError(str(e))
+
+    if not repos:
+        console.print("No matching repos in the kospex DB.", style="yellow")
+        return
+
+    ok = attention = pull_only = lost_repos = 0
+    lost = 0
+    for repo in repos:
+        rid = repo["_repo_id"]
+        try:
+            findings = integrity.check_repo(
+                kospex.kospex_db, repo, kospex.get_latest_commit_datetime(rid),
+                offline=offline, no_prompt=no_prompt,
+            )
+        except Exception as e:  # never let one repo end the run
+            log.error(f"integrity check failed for {rid}: {e}")
+            findings = [integrity.Finding("NOT CHECKED", f"check failed: {e}")]
+
+        for finding in findings:
+            style = "yellow" if finding.needs_attention else None
+            console.print(_printable(f"{rid}  {finding.code}  {finding.message}"),
+                          style=style, soft_wrap=True)
+            for fix in finding.fixes:
+                console.print(_printable(f"    {fix}"), soft_wrap=True, highlight=False)
+            if finding.lost:
+                lost += finding.lost
+                lost_repos += 1
+
+        if not findings:
+            ok += 1
+        elif any(f.needs_attention for f in findings):
+            attention += 1
+        else:
+            pull_only += 1
+
+    summary = [f"{ok} ok"]
+    if attention:
+        summary.append(f"{attention} need{'s' if attention == 1 else ''} attention")
+    if pull_only:
+        summary.append(f"{pull_only} need{'s' if pull_only == 1 else ''} only a pull or sync")
+    console.print(f"\nChecked {len(repos)} repo{'' if len(repos) == 1 else 's'}: "
+                  f"{', '.join(summary)}.", soft_wrap=True)
+    if lost:
+        console.print(f"Lost commits: {lost} in {lost_repos} "
+                      f"repo{'' if lost_repos == 1 else 's'}.", style="red", soft_wrap=True)
+    if attention or pull_only:
+        console.print(f"What to do about each finding: {INTEGRITY_DOCS}", soft_wrap=True)
+    if offline:
+        console.print("Remote not checked (--offline): deleted or renamed default "
+                      "branches, and unpulled commits, can't be seen.", soft_wrap=True)
+    if attention:
+        raise click.exceptions.Exit(1)
 
 
 def _github_export_checks(flag, org, repo_id, filename):

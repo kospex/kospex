@@ -8,6 +8,12 @@ No database migration.
 
 ### Added
 
+- **`kgit integrity`** checks that each clone still follows its remote's default branch,
+  and that the database has every commit in the clone, including commits a normal sync
+  would skip. It also says when history was rewritten and kospex still holds the dropped
+  commits. It reports with commands to fix, changes nothing, and exits 1 when a pull
+  isn't enough. See [kgit](https://docs.kospex.io/kgit#integrity), which says what to do
+  about each finding.
 - **Experimental `kgit gitlab`** lists GitLab groups and projects, on gitlab.com or a
   self-managed server, and writes a clone list for `kgit clone -filename`. It needs
   `GITLAB_TOKEN` with the `read_api` scope. See [kgit](https://docs.kospex.io/kgit#gitlab).
