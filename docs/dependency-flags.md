@@ -558,6 +558,10 @@ rest, including `compileOnly`, `kapt`, `ksp` and `annotationProcessor`, as Maven
 name is part of `declared_scope` (`commonTest.implementation`). See
 [Dependency configurations](https://docs.gradle.org/current/userguide/dependency_configurations.html).
 
+A Gradle lockfile states no dev flag either. It lists the configurations that resolve each
+module, recorded raw in `declared_scope`, and `is_dev` is read from which of them are
+production runtime classpaths.
+
 yarn's upstream vocabulary is not quoted here either. What its lockfile states was
 measured instead, when the parser landed: neither v1 nor Berry records a dev,
 optional or install-script flag per entry, and a Berry workspace's `dependencies`

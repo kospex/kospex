@@ -1,6 +1,17 @@
 # Gradle lockfile parser (#507)
 
-Status: design, approved before code.
+Status: implemented. The design below is as approved. Four things changed while building
+it, and `docs/dependency-details.md` describes what shipped:
+
+1. **`is_dev` is NULL for every row of a file that names no production runtime
+   classpath.** The approved rule said dev for "everything else". 13 of maestro's 15
+   lockfiles (1,328 rows) don't lock a runtime classpath, so it would have called their
+   shipped libraries dev.
+2. **`ecosystem` is `maven`, not `gradle`.** `gradle` would record every exact locked
+   version as a minimum (`gte`).
+3. **A file with neither entries nor `empty=` raises** (0 bytes, or cut off).
+4. **57 files in total, not 58:** sonarlint-intellij has 9 `gradle.lockfile` plus the one
+   `settings-gradle.lockfile`.
 
 ## Intent
 

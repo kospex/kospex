@@ -2,6 +2,17 @@
 
 The format of this changelog is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
+## Unreleased
+
+### Added
+
+- **Gradle lockfiles are read** by `kospex sca` and `krunner osi`: `gradle.lockfile`,
+  `buildscript-gradle.lockfile` and `settings-gradle.lockfile`, with the exact version of
+  every module Gradle resolved, transitive ones included. `is_dev` is false for a module on
+  a production runtime classpath and true otherwise, or unknown when the file locks no
+  production runtime classpath. `krunner osi` won't find `settings-gradle.lockfile` until
+  panopticas tags it (#507).
+
 ## 0.6.0 - 2026-11-30
 
 No database migration: `pip install -U kospex` is all that is needed.
