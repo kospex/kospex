@@ -19,7 +19,8 @@ to model data from git repositories.
 
 Follow our guide on [Installation and setup](getting-started). To move the
 database, repos or logs, or to set tokens and preferences in one file, see
-[Configuration](configuration).
+[Configuration](configuration). To back up the database or change how it handles
+concurrent use, see [The kospex database](database).
 
 Also check out the [list of commands](commands) that are part of the kospex toolkit,
 and the [Web UI guide](kweb/) for exploring the data.

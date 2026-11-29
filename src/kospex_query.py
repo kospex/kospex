@@ -2660,7 +2660,8 @@ class KospexQuery:
         columns, and if either step fails the repo keeps its previous rows.
         Returns the number of developers written.
         """
-        with self.kospex_db.atomic():
+        from kospex.db.transaction import write_transaction
+        with write_transaction(self.kospex_db):
             developers = self.update_developer_stats(repo_id)
             self.update_developer_file_stats(repo_id)
         return developers

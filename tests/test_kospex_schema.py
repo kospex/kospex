@@ -167,3 +167,43 @@ def test_bootstrap_failure_is_not_fatal(tmp_path, monkeypatch):
     assert db is not None
     assert db["repos"].exists()
     assert "migration exploded" in KospexSchema.LAST_BOOTSTRAP["migration_error"]
+
+
+def _mode_after_connect(tmp_path, monkeypatch, prepare=None):
+    import sqlite3
+    from kospex.habitat_config import HabitatConfig
+    monkeypatch.setenv("KOSPEX_HOME", str(tmp_path))
+    monkeypatch.setenv("KOSPEX_DB", str(tmp_path / "kospex.db"))
+    HabitatConfig.reset_instance()
+    if prepare:
+        conn = sqlite3.connect(tmp_path / "kospex.db")
+        conn.executescript(prepare)
+        conn.close()
+    db = KospexSchema.connect_or_create_kospex_db()
+    try:
+        return db.conn.execute("PRAGMA journal_mode").fetchone()[0]
+    finally:
+        db.conn.close()
+
+
+def test_a_new_db_is_wal(tmp_path, monkeypatch):
+    assert _mode_after_connect(tmp_path, monkeypatch) == "wal"
+
+
+def test_a_file_with_no_tables_becomes_wal(tmp_path, monkeypatch):
+    (tmp_path / "kospex.db").touch()
+    assert _mode_after_connect(tmp_path, monkeypatch) == "wal"
+
+
+def test_a_file_with_tables_but_no_config_keeps_its_mode(tmp_path, monkeypatch):
+    assert _mode_after_connect(tmp_path, monkeypatch, "CREATE TABLE mine (n);") == "delete"
+
+
+def test_an_existing_delete_db_stays_delete(tmp_path, monkeypatch):
+    assert _mode_after_connect(tmp_path, monkeypatch) == "wal"
+    import sqlite3
+    conn = sqlite3.connect(tmp_path / "kospex.db")
+    conn.execute("PRAGMA journal_mode=delete").fetchone()
+    conn.close()
+    db = KospexSchema.connect_or_create_kospex_db()
+    assert db.conn.execute("PRAGMA journal_mode").fetchone()[0] == "delete"

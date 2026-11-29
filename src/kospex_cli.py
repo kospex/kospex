@@ -28,6 +28,7 @@ import kospex_schema as KospexSchema
 import kospex_utils as KospexUtils
 import krunner_utils as KrunnerUtils
 from kospex.db import Migrator
+from kospex.db.cli import db_group
 from kospex.habitat_config import HabitatConfig
 from kospex.db.migrator import warn_if_behind
 from kospex.dependencies import version_diff as vdiff
@@ -127,6 +128,8 @@ def cli(ctx, debug, verbose, quiet, log_console):
     ctx.obj["verbose"] = verbose
     ctx.obj["quiet"] = quiet
     ctx.obj["log_console"] = log_console
+    # `db journal-mode` has to switch on the connection this process holds
+    ctx.obj["db_conn"] = kospex.kospex_db.conn
 
     # Apply runtime logging configuration
     if debug or verbose or quiet or log_console:
@@ -2046,7 +2049,8 @@ def upgrade_db(apply):
     With -apply: runs each pending migration in sequence (one transaction each).
     """
     click.echo(f"Kospex CLI version {Kospex.VERSION}")
-    click.echo("\nWARNING: backup your database before performing ANY upgrade.\n")
+    click.echo("\nWARNING: backup your database before performing ANY upgrade.")
+    click.echo("Run: kospex db backup\n")
 
     migrator = Migrator(kospex.kospex_db)
 
@@ -2318,6 +2322,10 @@ def status():
         db_info = db_status()
         print(f"Path:\t\t{db_info['path']}")
         print(f"Version:\t{db_info['version']}")
+        if mode := db_info["journal_mode"]:
+            print(f"Journal mode:\t{mode}")
+            if mode == "delete":
+                print("\t\tReading can block writing. To change: kospex db journal-mode wal")
         print(f"Applied:\t{db_info['applied_count']} migration(s)")
         if db_info["pending_count"]:
             print(f"Pending:\t{db_info['pending_count']} migration(s)")
@@ -2627,6 +2635,7 @@ def _show_presented_certificate(hostname, port=443):
 
 
 # Vendor integrations keep their commands in their own subpackage.
+cli.add_command(db_group)
 cli.add_command(snyk)
 
 

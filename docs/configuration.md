@@ -12,6 +12,7 @@ settings you can change.
 | kospex home (config, database, logs) | `~/kospex` | `KOSPEX_HOME` |
 | Config file | `~/kospex/kospex.env` | `KOSPEX_CONFIG` |
 | SQLite database | `~/kospex/kospex.db` | `KOSPEX_DB` |
+| Database [backups](database) | `~/kospex/backups` | follows `KOSPEX_DB` |
 | Cloned repositories | `~/code` | `KOSPEX_CODE` |
 | Log files | `~/kospex/logs` | `KOSPEX_LOGS` |
 | Logging config (JSON) | `~/kospex/config.json` | follows `KOSPEX_HOME` |
@@ -40,7 +41,7 @@ So a value in the environment always wins over `kospex.env`. This is what lets y
 point a single command at a copy of the database without editing anything:
 
 ```bash
-cp ~/kospex/kospex.db /tmp/copy.db
+kospex db backup -out /tmp/copy.db
 KOSPEX_DB=/tmp/copy.db kospex upgrade-db -apply   # migrates the copy, not ~/kospex/kospex.db
 ```
 

@@ -189,7 +189,7 @@ the URL was ever sent. If you might need that record, export it first.
 Stop kweb, `kospex-agent` and any running `krunner` jobs first.
 
 ```bash
-cp ~/kospex/kospex.db ~/kospex/kospex.db.$(date +%Y%m%d).bak
+kospex db backup -label pre-cache-clear
 ```
 
 ### 2. (Optional) Export the URLs you're about to delete

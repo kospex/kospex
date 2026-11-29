@@ -162,6 +162,9 @@ Kospex is a CLI tool for analyzing git repositories and code to understand devel
 - `kospex system-status` - Check system health (includes "Summary stats coverage")
 - `kospex rebuild developer-stats REPO_ID|-all|-org ORG_KEY|-server SERVER [-dry-run]` - Recompute derived data from the DB without re-syncing. `kospex rebuild list` shows the tasks. Tasks live in the `TASKS` registry in `src/kospex_rebuild.py`; adding one entry adds the subcommand.
 - `kospex list-repos` - List all synced repositories
+- `kospex db status` - Size, journal mode, schema version, free disk and backups
+- `kospex db backup [-out PATH] [-label TEXT] [-list] [-prune -keep N [-apply]]` - Verified single-file backup via SQLite's backup API, in `backups/` beside the DB. Never copy `kospex.db` with `cp`: in WAL mode that loses rows
+- `kospex db journal-mode [wal|delete] [-apply]` - New DBs are WAL; existing ones change only here. A transaction that reads before writing must use `kospex.db.transaction.write_transaction`, not `db.atomic()`, or WAL fails it with `database is locked`
 
 ## Development Workflow
 

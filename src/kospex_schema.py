@@ -1,5 +1,6 @@
 """ Helper functions for kospex related to SQLite and database operations """
 import os
+import sqlite3
 import sys
 from sqlite_utils import Database
 import kospex_utils as KospexUtils
@@ -501,6 +502,8 @@ def dict_factory(cursor, row):
 # what happened instead. See changes/202608-migrations-on-clean-install.md.
 LAST_BOOTSTRAP = {
     "created": False,
+    # The file was missing, or had no tables, before the call
+    "was_empty": False,
     "migrations_applied": 0,
     "migration_error": None,
 }
@@ -537,6 +540,18 @@ def connect_or_create_kospex_db():
     new_db = not os.path.isfile(db_path)
 
     kospex_db = Database(db_path)
+
+    # Narrower than new_db below: a populated file without kospex_config is not empty
+    was_empty = new_db or not kospex_db.execute(
+        "SELECT 1 FROM sqlite_master LIMIT 1").fetchone()
+
+    # WAL lets reading and writing happen together. Set only on a new database:
+    # an existing one changes when asked (kospex db journal-mode).
+    if was_empty:
+        try:
+            kospex_db.conn.execute("PRAGMA journal_mode=wal").fetchone()
+        except sqlite3.OperationalError:
+            pass  # stays in whatever mode SQLite gives it
 
     # A file with no kospex_config is not a usable database — it is the empty
     # file sqlite leaves behind when something opened a missing DB path (kweb
@@ -575,6 +590,7 @@ def connect_or_create_kospex_db():
     # TODO - look at moving all table creates to "create if not exits"
 
     LAST_BOOTSTRAP["created"] = new_db
+    LAST_BOOTSTRAP["was_empty"] = was_empty
     LAST_BOOTSTRAP["migrations_applied"] = 0
     LAST_BOOTSTRAP["migration_error"] = None
 

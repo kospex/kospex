@@ -11,9 +11,15 @@ No database migration.
 - **Experimental `kgit gitlab`** lists GitLab groups and projects, on gitlab.com or a
   self-managed server, and writes a clone list for `kgit clone -filename`. It needs
   `GITLAB_TOKEN` with the `read_api` scope. See [kgit](https://docs.kospex.io/kgit#gitlab).
+- **`kospex db`**: `status`, `backup` (verified single-file backups, safe while kospex is
+  running, with `-list` and `-prune`) and `journal-mode`. See
+  [The kospex database](https://docs.kospex.io/database).
 
 ### Changed
 
+- **New databases use SQLite's WAL mode**, so reading no longer blocks writing. Existing
+  databases keep their mode until you run `kospex db journal-mode wal -apply`. Copying
+  `kospex.db` is not a backup in WAL mode: use `kospex db backup`.
 - **kweb `/developers/` shows status circles above the list**, most recently seen first.
   With more than 250 active developers it shows the busiest orgs (repos within an org)
   instead of a list. Lists over 250 rows are paged and sorted on the server.
@@ -72,6 +78,8 @@ No database migration.
 
 ### Fixed
 
+- Developer stats and org sync listings take the write lock before reading, so in WAL
+  mode another writer can no longer make them fail with `database is locked`.
 - `/developers/` ignored a server scope and listed every developer.
 - `/developers/active/{repo_id}` listed nobody.
 - The active developer count on `/repos/` compared commit timestamps as text, so timezone
