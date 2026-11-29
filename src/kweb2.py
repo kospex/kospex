@@ -2532,15 +2532,30 @@ def _classify_upload_status(item: dict) -> str:
 
 
 @app.get("/hotspots/{repo_id}", response_class=HTMLResponse)
-def hotspots(request: Request, repo_id: str):
-    """Display code hotspots analysis for a repository"""
+def hotspots(request: Request, repo_id: str, deleted: bool = False):
+    """Display code hotspots analysis for a repository.
+
+    Files no longer in the repository are hidden unless ?deleted=true.
+    """
     try:
         logger.info(f"Hotspots page requested for repo: {repo_id}")
         _require_known_scope({"repo_id": repo_id}, repo_id)
 
         data = KospexQuery().hotspots(repo_id=repo_id)
+        has_metadata = not any(row["deleted"] is None for row in data)
+        deleted_count = sum(1 for row in data if row["deleted"])
+        if not deleted:
+            data = [row for row in data if not row["deleted"]]
+        for row in data:
+            row["Complexity"] = KospexWeb.rated_complexity(
+                row.get("Language"), row.get("Complexity"))
 
-        return templates.TemplateResponse(request, "hotspots.html", {"data": data})
+        return templates.TemplateResponse(
+            request, "hotspots.html",
+            {"data": data, "show_deleted": deleted, "deleted_count": deleted_count,
+             "has_metadata": has_metadata,
+             **KospexWeb.scope_context({"repo_id": repo_id}, "Hotspots")},
+        )
     except HTTPException:
         # Re-raise the route's own 4xx. The handler below converts any
         # Exception to a 500, and HTTPException is an Exception, so a

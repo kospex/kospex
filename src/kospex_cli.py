@@ -606,30 +606,6 @@ def sync_metadata(repo, directory, no_scc, force):
         print("Please specify either a '-repo' or a '-directory'.")
 
 
-@cli.command("hotspot")
-@click.option("-repo", type=GitRepo())
-@click.option("-repo_id", type=click.Path())
-@click.option("-by_file", is_flag=True, default=False, help="Calculate hotspot per file.")
-# pylint: disable=unused-argument
-def hotspot(repo, repo_id, by_file):
-    """Find hotspots in the given repo."""
-    params = locals()
-    print("WARNING: EXPERIMENTAL")
-
-    # Same guard as developers / tech-landscape: an unsynced repo is a
-    # different answer from a stale one, and scripts need the exit code. (#134)
-    if repo:
-        status = kospex.repo_scope_status(repo)
-        if status["message"]:
-            click.echo(status["message"], err=True)
-            raise SystemExit(1)
-
-    if repo or repo_id:
-        kospex.hotspot(**params)
-    else:
-        print("Please specify either a '-repo' or a '-repo_id'.")
-
-
 @cli.command("health-check")
 @click.argument("directory", required=False, type=click.Path(exists=True))
 def health_check(directory):

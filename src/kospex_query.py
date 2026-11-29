@@ -1526,7 +1526,7 @@ class KospexQuery:
         params = []
         params.append(repo_id)
 
-        sql = """SELECT Provider, filename, Lines, Complexity, Language
+        sql = """SELECT Provider, filename, Lines, Code, Complexity, Language
         FROM file_metadata
         WHERE _repo_id = ? AND latest = 1
         """
@@ -1562,8 +1562,12 @@ class KospexQuery:
 
         for row in data:
             meta = metadata.get(row["file_path"], {})
+            # Not in the current file metadata: deleted, or renamed away. None
+            # when there is no metadata at all, so it can't be told.
+            row["deleted"] = row["file_path"] not in metadata if metadata else None
             if meta:
                 row["Lines"] = meta.get("Lines", 0)
+                row["Code"] = meta.get("Code")
                 row["Complexity"] = meta.get("Complexity", 0)
                 row["Language"] = meta.get("Language", 0)
             else:
