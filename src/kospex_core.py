@@ -1433,103 +1433,10 @@ class Kospex:
             print(f"Syncing metadata for '{repo}'")
             self.file_metadata(repo)
 
-    def hotspot(self, **kwargs):
-        """Calculate the hotspots for a repo on disk."""
-        # Prequesites - This directory has been synced to commits, files and with file_metadata
-        # Find the number of commits in each repo and the 1st and last time we've seen it active
-
-        repo_directory = kwargs.get("repo", None)
-
-        # Call the helper and raise an exception if there are any issues
-        KospexUtils.validate_params(**kwargs)
-
-        self.set_repo_dir(repo_directory)
-        git_hash = self.git.get_current_hash()
-        repo_id = self.git.get_repo_id()
-
-        # Get the more recent commit hash of the directory from the kospex DB
-        last_sync = self.get_hash(repo_id=repo_id, newest=True)
-
-        if last_sync and git_hash == last_sync["hash"]:
-            sql = """SELECT _repo_id, count(*) as commits, min(committer_when) as first_seen,
-            count(DISTINCT(author_email)) as authors,
-            max(committer_when) as last_seen
-            FROM commits
-            WHERE _repo_id = ?
-            GROUP BY 1
-            ORDER BY 2
-            """
-            row = self.kospex_db.query(sql, [repo_id])
-            result = next(row, None)
-            print(result)
-
-            metadata = self.get_last_metadata_files(repo_id)
-            loc = 0
-            files = 0
-            for file in metadata:
-                loc += file["Lines"]
-                files += 1
-                self.get_file_metadata_hotspot(repo_id, file["Filename"], git_hash)
-            # Create an entry in the hotspots table for the repo
-            # Add the Lines of code we've seen
-            result["loc"] = loc
-            result["files"] = files
-            result["hash"] = git_hash
-
-            self.kospex_db.table(KospexSchema.TBL_REPO_HOTSPOTS).upsert(
-                self.git.add_git_to_dict(result), pk=["_repo_id", "hash"]
-            )
-
-            # TODO - remove this debug code
-            print(result)
-            metadata = self.get_last_metadata_files(repo_id)
-            for file in metadata:
-                print(file)
-
-        else:
-            # The repo IS known here -- this is a stale hash, not an absent
-            # repo -- so kgit pull is the command that fits. Not 'kospex sync',
-            # which does not exist (commented out and parked, #123).
-            print("\nRepo is out of sync with Kospex DB")
-            print(f"run 'kgit pull {self.git.get_repo_id()}' to refresh and re-sync,")
-            print(f"or 'kospex sync-directory {repo_directory}' to re-sync what is on disk")
-
-        self.chdir_original()
-
-    def get_last_metadata_files(self, repo_id):
-        """Get the last metadata files for a specific repo"""
-        sql = """SELECT * FROM file_metadata WHERE _repo_id = ? AND latest = 1"""
-        return self.kospex_db.query(sql, [repo_id])
-
     def get_metadata_files(self, repo_id, git_hash):
         """Get the metadata files for a specific repo and hash"""
         sql = """SELECT * FROM file_metadata WHERE _repo_id = ? AND hash = ?"""
         return self.kospex_db.query(sql, [repo_id, git_hash])
-
-    def get_file_metadata_hotspot(self, repo_id, filename, git_hash):
-        """Get the file metadata for a specific file and hash"""
-        # TODO - make this git_hash aware, and query there the commits are <= git_hash commit time
-        sql = """SELECT file_path as Location, COUNT(*) as commits,
-        COUNT(DISTINCT(author_email)) as authors, commits._repo_id
-        FROM commits, commit_files
-        WHERE commits._repo_id = ? AND
-        commit_files._repo_id = ? AND
-        file_path = ? AND
-        commits._repo_id = commit_files._repo_id AND
-        commits.hash = commit_files.hash
-        GROUP BY 1"""
-        # Next, upsert the calculated hotspot data into the file_metadata table
-        result = next(self.kospex_db.query(sql, [repo_id, repo_id, filename]), None)
-        # If we don't have a result, then this file is not managed by git
-        # and most likely a local file which has not been committed
-        if result:
-            result["hash"] = git_hash
-            self.kospex_db.table(KospexSchema.TBL_FILE_METADATA).upsert(
-                result, pk=["Location", "hash", "_repo_id"]
-            )
-            print(f"Syncing {filename}")
-        else:
-            print(f"{filename} is not managed by Git")
 
     def get_krunner_directory(self):
         """Get the directory where the krunner files are stored"""

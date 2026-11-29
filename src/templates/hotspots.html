@@ -36,12 +36,15 @@
                 class="bg-white border border-gray-200 rounded-lg shadow-sm mb-8"
             >
                 <div class="p-6">
-                    <h1 class="text-3xl font-bold text-gray-900 mb-4">
+                    {% if git_server %}{% include '_breadcrumb.html' %}{% endif %}
+                    <h1 class="text-3xl font-bold text-gray-900">
                         Code Hotspots
                     </h1>
+                    {% include '_scope_label.html' %}
                     <p class="text-gray-600">
-                        Files with high commit frequency and complexity that may
-                        require attention.
+                        How often each file has changed, with its size and
+                        complexity. Commits and authors are for all time; lines
+                        and complexity are as at the last sync.
                     </p>
                 </div>
             </div>
@@ -58,7 +61,7 @@
                         <div class="ml-3">
                             <h3 class="text-sm font-medium text-orange-800">Work in Progress</h3>
                             <div class="mt-2 text-sm text-orange-700">
-                                <p>Hotspot analysis data is incomplete and may not accurately reflect code complexity metrics.</p>
+                                <p>A renamed file's history is not yet combined: only commits since the rename count towards its current name.</p>
                             </div>
                         </div>
                     </div>
@@ -68,9 +71,24 @@
             <!-- Hotspots Table -->
             <div class="bg-white border border-gray-200 rounded-lg shadow-sm">
                 <div class="p-6">
-                    <h2 class="text-2xl font-bold text-gray-900 mb-6">
-                        Hotspot Analysis
+                    <h2 class="text-2xl font-bold text-gray-900 mb-2">
+                        Files by commits
                     </h2>
+                    <p class="text-sm text-gray-600 mb-6">
+                        {% if not has_metadata %}
+                        No file metadata for this repository, so lines,
+                        complexity and deleted files can't be shown.
+                        {% elif show_deleted %}
+                        Including {{ deleted_count }} deleted
+                        file{{ '' if deleted_count == 1 else 's' }} (old names of
+                        renamed files among them).
+                        <a href="?" class="text-blue-600 hover:text-blue-800 underline">Hide deleted files</a>
+                        {% elif deleted_count %}
+                        {{ deleted_count }} deleted
+                        file{{ '' if deleted_count == 1 else 's' }} hidden.
+                        <a href="?deleted=true" class="text-blue-600 hover:text-blue-800 underline">Show deleted files</a>
+                        {% endif %}
+                    </p>
 
                     <div class="overflow-x-auto">
                         <table
@@ -82,22 +100,22 @@
                                     <th
                                         class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
                                     >
-                                        Filename
+                                        File
                                     </th>
                                     <th
                                         class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"
                                     >
-                                        # Commits
+                                        Commits
                                     </th>
                                     <th
                                         class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"
                                     >
-                                        # Authors
+                                        Authors
                                     </th>
                                     <th
                                         class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"
                                     >
-                                        Lines of Code
+                                        Lines
                                     </th>
                                     <th
                                         class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"
@@ -107,7 +125,7 @@
                                     <th
                                         class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
                                     >
-                                        Technology
+                                        Language
                                     </th>
                                 </tr>
                             </thead>
@@ -140,6 +158,9 @@
                                                     class="text-sm font-medium text-gray-900"
                                                 >
                                                     {{ row['file_path'] }}
+                                                    {% if row['deleted'] %}
+                                                    <span class="ml-2 text-xs font-normal text-gray-500">deleted</span>
+                                                    {% endif %}
                                                 </div>
                                             </div>
                                         </div>
@@ -170,17 +191,24 @@
                                     >
                                         {{ row['authors'] }}
                                     </td>
+                                    {% set known = 'Lines' in row %}
                                     <td
                                         class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right font-mono"
+                                        data-order="{{ row['Lines'] if known and row['Lines'] is not none else -1 }}"
                                     >
-                                        {{ row['Lines'] }}
+                                        {% if not known %}-{% elif row['Lines'] is none %}<span class="text-gray-500">not counted</span>{% else %}{{ row['Lines'] }}{% endif %}
                                     </td>
 
+                                    {% set complexity = row['Complexity'] %}
                                     <td
                                         class="px-6 py-4 whitespace-nowrap text-sm text-right"
+                                        data-order="{{ complexity if known and complexity is not none else -1 }}"
                                     >
-                                        {% set complexity = row.get('Complexity', 0) or 0 %}
-                                        {% if complexity|int > 100 %}
+                                        {% if not known %}
+                                        <span class="text-gray-500">-</span>
+                                        {% elif complexity is none %}
+                                        <span class="text-gray-500">not rated</span>
+                                        {% elif complexity|int > 100 %}
                                         <span
                                             class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-800"
                                         >
@@ -201,11 +229,15 @@
                                     <td
                                         class="px-6 py-4 whitespace-nowrap text-sm"
                                     >
+                                        {% if known and row['Language'] %}
                                         <span
                                             class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800"
                                         >
                                             {{ row['Language'] }}
                                         </span>
+                                        {% else %}
+                                        <span class="text-gray-500">-</span>
+                                        {% endif %}
                                     </td>
                                 </tr>
                                 {% endfor %}

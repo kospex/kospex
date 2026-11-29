@@ -23,6 +23,10 @@ No database migration.
 
 ### Changed
 
+- **kweb's hotspots page is clearer.** Complexity reads "not rated" for files such as
+  Markdown and JSON instead of 0, and "not counted" replaces `None` for lines. Deleted
+  files, including the old names of renamed ones, are hidden until you ask for them. The
+  page has breadcrumbs and says what its figures cover.
 - **New databases use SQLite's WAL mode**, so reading no longer blocks writing. Existing
   databases keep their mode until you run `kospex db journal-mode wal -apply`. Copying
   `kospex.db` is not a backup in WAL mode: use `kospex db backup`.
@@ -112,6 +116,13 @@ No database migration.
   and its TODOs were left out without a message. grep now runs with
   `LC_ALL=C`, so those lines are recorded, with each invalid byte as U+FFFD.
   Files with NUL bytes are still skipped as binary.
+
+### Removed
+
+- **`kospex hotspot`**, which failed with an error on most repositories and wrote to the
+  database without being asked. Use kweb's `/hotspots/{repo_id}` page. No data is lost.
+  (#518)
+
 
 ## 0.5.2 - 2026-11-25
 

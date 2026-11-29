@@ -356,6 +356,29 @@ def dependencies_empty_state(scope_id, repo_scope=False, repo=None, file_count=0
     return {"reason": "nothing_extracted", "title": "No dependencies extracted",
             "detail": summary, "actions": actions, "osi_url": osi_url}
 
+# Languages with no complexity rules, so a stored 0 means "not rated" rather than
+# "simple". Names are as kospex records them. Taken from scc's languages with no
+# complexity checks, and languages never seen with a non-zero value.
+UNRATED_LANGUAGES = frozenset({
+    "AsciiDoc", "CSS", "CSV", "Dockerignore", "Gitignore", "HTML", "INI",
+    "JSON", "JSON5", "JSONC", "Jupyter Notebook", "License", "MANIFEST.in",
+    "Markdown", "Plain Text", "Properties", "ReStructuredText", "SVG", "Text",
+    "XML", "YAML",
+})
+
+
+def rated_complexity(language, complexity):
+    """The complexity to show for a file, or None for "not rated".
+
+    A non-zero number is always shown: only a 0 depends on the language.
+    """
+    if complexity is None or complexity == "":
+        return None
+    if int(complexity) == 0 and language in UNRATED_LANGUAGES:
+        return None
+    return complexity
+
+
 def scope_context(params, page):
     """
     Build the _breadcrumb.html + _scope_label.html context for a sub-page

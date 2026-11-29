@@ -197,7 +197,8 @@ File metadata from external tools (primarily `scc`).
 
 #### repo_hotspots
 
-Hotspot indicators for repositories.
+Hotspot indicators for repositories. Nothing writes this table at present: the
+`kospex hotspot` command that did was removed ([#518](https://github.com/kospex/kospex/issues/518)).
 
 | Column | Type | Description |
 |--------|------|-------------|

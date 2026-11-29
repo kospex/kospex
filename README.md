@@ -108,7 +108,6 @@ Most commands need data synced into the kospex DB first.
 | `kospex stats REPO_ID` | Developer stats and key person analysis for one repo |
 | `kospex key-person PATH/TO/REPO` | Top all-time and top active committers |
 | `kospex orphans` | Repos with no still-active committers (experimental) |
-| `kospex hotspot -repo PATH/TO/REPO` | Files that change often and are complex |
 | `kospex deps -repo PATH/TO/REPO` | Find dependency manifest and lock files |
 | `kospex sca` | Lightweight software composition analysis |
 | `kospex list-repos -db` | Everything synced into the database (add `-repo_id` for the ID column) |
