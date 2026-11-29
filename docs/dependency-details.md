@@ -1283,9 +1283,9 @@ say which are direct.
 - a line that is neither `group:artifact:version=configuration[,...]`, nor `empty=`,
   nor a comment, nor blank. That covers merge-conflict markers (the file would describe
   two closures) and an extra colon
-- a second `empty=` line
-- no entries and no `empty=` line: a 0-byte file, or one cut off after the header. A file
-  cut off later, between two lines, can't be told from a complete one and is read
+- a control or format character in a line (NUL, ESC, U+202E): it would reach a terminal
+- `empty=` missing, or not the last line. It is last in all 57 files, so without it the
+  file is cut off, and reading it would drop rows silently
 
 ### Returns `[]`
 
@@ -1293,11 +1293,13 @@ Only for a file whose `empty=` line is all it has. Two of the 57 are.
 
 ### Quirks and decisions
 
-- **`is_dev` is false on a production runtime classpath, else true.** Production means
+- **`is_dev` is false on a production runtime classpath, else true**, when the file
+  covers everything that ships (next point). Production means
   `runtimeClasspath` or `<prefix>RuntimeClasspath`, unless the name is a test one by the
   build-file parser's `_TEST_CONFIGURATION`.
-- **`is_dev` is NULL for the whole file when it names no production runtime classpath**,
-  not even in `empty=`. A build chooses which configurations it locks, and 13 of maestro's
+- **Otherwise it is NULL instead of true.** That is when the file names no production
+  runtime classpath, not even in `empty=`, or names a compile classpath without its runtime
+  one (Android with only debug's locked, or a lone `jmhRuntimeClasspath`). A build chooses which configurations it locks, and 13 of maestro's
   15 lockfiles (1,328 rows) lock the compile and test classpaths but not the runtime one.
   `testRuntimeClasspath` can't stand in, because it contains the runtime closure.
 - **`intellijPlatform*` classpaths are not production.** They resolve the IDE a plugin
@@ -1311,6 +1313,12 @@ Only for a file whose `empty=` line is all it has. Two of the 57 are.
   makes `_constraint_system` read a bare version as a minimum, and a locked version is
   exact (`pinned`).
 - **A coordinate on two lines** is one row with both lines' configurations.
+- **Known limit: what ships isn't always on a runtime classpath.** A build can copy any
+  configuration into its distribution. SonarSource/sonarlint-intellij does that with
+  `sqplugins` and `sloop`, so 13 modules it ships are `is_dev` true. Don't use `is_dev`
+  alone to rule a module out; check `declared_scope`.
+- **`kospex sca FILE` shows none of these rows by default**, because `resolved` rows are
+  transitive. Use `-scope all`.
 - **Known limits of reading names:** a custom source set's runtime classpath that isn't
   named like a test (`jmhRuntimeClasspath`) reads as production, an Android flavor that
   starts with `test` (`testnetReleaseRuntimeClasspath`) reads as a test, and a module only

@@ -175,3 +175,46 @@ class TestEmptyAndUnreadable:
         path.write_bytes(b"g:caf\xe9:1=runtimeClasspath\nempty=\n")
         with pytest.raises(UnreadableManifest):
             extract_gradle_lockfile(str(path))
+
+    @pytest.mark.parametrize("body", [
+        "g:a:1=compileClasspath,runtimeClasspath\n",             # between lines
+        "g:a:1=compileClasspath,runtimeClasspath\ng:b:1=compileClasspath,run",
+        "empty=\ng:a:1=runtimeClasspath\n",
+    ])
+    def test_empty_line_must_come_last(self, tmp_path, body):
+        """Gradle writes it last, so without it the file is cut off."""
+        with pytest.raises(UnreadableManifest):
+            extract_gradle_lockfile(_lock(tmp_path, body))
+
+    @pytest.mark.parametrize("code", [0x00, 0x1B, 0x202E])
+    @pytest.mark.parametrize("line", ["g:a{}:1=x", "g:a:1{}=x", "g:a:1=x{}"])
+    def test_control_and_format_characters_raise(self, tmp_path, code, line):
+        with pytest.raises(UnreadableManifest):
+            extract_gradle_lockfile(_lock(
+                tmp_path, line.format(chr(code)) + "z\nempty=\n"
+                if line.endswith("{}") else line.format(chr(code)) + "\nempty=\n"))
+
+
+class TestPartlyLocked:
+    """Some production variant's runtime classpath isn't locked, so "on none of
+    the locked ones" doesn't mean "doesn't ship"."""
+
+    @pytest.mark.parametrize("configurations,other", [
+        ("compileClasspath,testRuntimeClasspath", "jmhRuntimeClasspath"),
+        ("testRuntimeClasspath", "jmhRuntimeClasspath"),
+        ("releaseCompileClasspath", "debugRuntimeClasspath"),
+    ])
+    def test_unknown(self, tmp_path, configurations, other):
+        records = extract_gradle_lockfile(_lock(
+            tmp_path, f"g:a:1={configurations}\ng:z:1={other}\n"
+                      "empty=compileClasspath\n"))
+        assert [r["is_dev"] for r in records] == [None, False]
+
+    def test_an_unlocked_test_runtime_classpath_does_not_matter(self, tmp_path):
+        records = extract_gradle_lockfile(_lock(
+            tmp_path, "g:a:1=testCompileClasspath\n"
+                      "g:z:1=compileClasspath,runtimeClasspath\nempty=\n"))
+        assert [r["is_dev"] for r in records] == [True, False]
+
+    def test_a_hyphenated_runtime_classpath_is_production(self):
+        assert is_production_configuration("my-appRuntimeClasspath")

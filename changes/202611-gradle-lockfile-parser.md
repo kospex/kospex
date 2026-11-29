@@ -13,6 +13,11 @@ it, and `docs/dependency-details.md` describes what shipped:
 4. **57 files in total, not 58:** sonarlint-intellij has 9 `gradle.lockfile` plus the one
    `settings-gradle.lockfile`.
 
+Review added: NULL also applies when only some production variants are locked, `empty=`
+must be the last line (this replaces point 3), and control characters raise. **Open:**
+sonarlint-intellij ships modules from configurations that aren't runtime classpaths, and
+the rule calls those dev.
+
 ## Intent
 
 Read Gradle's dependency lockfiles so a repository that uses
