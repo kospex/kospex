@@ -374,6 +374,36 @@ registry received that version), so a backport published later (log4j-core
 shows `?`: unknown is never zero. The next "clean" release is
 marked `next clean` in the Notes column when it is in the table.
 
+For example (the figures change as releases and advisories are published):
+
+```bash
+kospex advisory-history -package maven:org.apache.logging.log4j:log4j-core@2.17.0 -limit 4
+```
+
+```
+            Advisories by release: maven
+        org.apache.logging.log4j:log4j-core
+                  Source: osv.dev
+
+  Version   Published    Advisories   Severity   Notes
+  2.17.0    2021-12-18   5            MEDIUM     current
+  2.16.0    2021-12-13   6            HIGH
+  2.15.0    2021-12-09   7            CRITICAL
+  2.14.1    2021-03-07   8            CRITICAL
+
+17 pre-releases not shown (-pre includes them).
+
+57 of 61 stable releases (93%) have a known advisory.
+Major versions with known advisories:
+  2.x  57/61 (93%)
+
+Next "clean" release with no known advisories: 2.25.4 (2026-03-25)
+  19 versions with a known advisory between 2.17.0 and 2.25.4
+
+Clean means no known advisories: OSV lists none for that release.
+It is not a claim the release is free of vulnerabilities.
+```
+
 Under the table:
 
 - **A summary** of how many stable releases have a known advisory, overall and for
@@ -393,8 +423,10 @@ that fixes one advisory can still carry others, which is why this is counted per
 and not taken from a fixed version.
 
 `-json` has `package`, `start`, `limit`, `include_prereleases`, `skipped_prereleases`,
-`summary`, `next_clean` (`status` is `found`, `none` or `start_clean`; `skipped_affected` and
-`skipped_unknown` say what lies between), `versions` and
+`summary` (`releases`, `affected`, `percent`, `unknown` and `by_major`), `next_clean`
+(`status` is `found`, `none` or `start_clean`; `version` and `published_at` name the
+release when one is found; `skipped_affected` and `skipped_unknown` say what lies
+between), `versions` and
 `sources`. Each version has `version`, `published_at`, `advisory_count` (`null` when
 unknown), `advisory_ids`, `worst_severity`, `is_current`, `is_deprecated` and
 `is_prerelease`.
