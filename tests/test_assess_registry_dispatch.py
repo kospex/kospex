@@ -44,6 +44,7 @@ FIXTURES = {
     "yarn.lock": '# yarn lockfile v1\n\n'
                  'lodash@^4.17.21:\n  version "4.17.21"\n'
                  '  resolved "https://registry.yarnpkg.com/lodash/-/lodash-4.17.21.tgz#679591c5"\n',
+    "gradle.lockfile": "com.example:lib:1.0=runtimeClasspath\nempty=\n",
 }
 
 
@@ -114,6 +115,7 @@ class TestRegistryDispatch:
         ("go.mod", "go", ["github.com/pkg/errors", "github.com/stretchr/testify"]),
         ("demo.csproj", "nuget", ["Serilog"]),
         ("yarn.lock", "npm", ["lodash"]),
+        ("gradle.lockfile", "maven", ["com.example:lib"]),
     ])
     def test_every_ecosystem_dispatches(self, name, package_type, expected, tmp_path):
         kd = _kdeps()

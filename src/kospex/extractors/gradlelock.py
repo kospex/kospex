@@ -80,7 +80,9 @@ def extract_gradle_lockfile(path):
         record = _template()
         record["package_name"] = name
         record["package_version"] = version
-        record["ecosystem"] = "gradle"
+        # Not "gradle": that makes a bare version a minimum, as it is in a build
+        # file (_constraint_system). A locked version is exact.
+        record["ecosystem"] = "maven"
         record["requirements_type"] = "resolved"
         record["declared_scope"] = ",".join(sorted(configurations))
         if build:

@@ -40,8 +40,9 @@ CASES = [
     ("go.sum", Kind.LOCKFILE, False),
     # Newly tagged `dependencies` in panopticas 0.0.22 / 0.0.23 (#349).
     ("npm-shrinkwrap.json", Kind.PACKAGE, True),
-    ("gradle.lockfile", Kind.PACKAGE, False),
-    ("buildscript-gradle.lockfile", Kind.PACKAGE, False),
+    ("gradle.lockfile", Kind.PACKAGE, True),
+    ("buildscript-gradle.lockfile", Kind.PACKAGE, True),
+    ("settings-gradle.lockfile", Kind.PACKAGE, True),
     ("libs.versions.toml", Kind.PACKAGE, True),
     ("build.sbt", Kind.PACKAGE, False),
     ("plugins.sbt", Kind.PACKAGE, False),

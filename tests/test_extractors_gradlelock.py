@@ -34,7 +34,7 @@ class TestRecords:
             "empty=runtimeClasspath\n"))
         assert r["package_name"] == "com.cronutils:cron-utils"
         assert r["package_version"] == "9.2.1"
-        assert r["ecosystem"] == "gradle"
+        assert r["ecosystem"] == "maven"
         assert r["requirements_type"] == "resolved"
         assert r["declared_scope"] == "mainPmdAuxClasspath,testRuntimeClasspath"
         assert r["is_optional"] is None
@@ -45,6 +45,14 @@ class TestRecords:
         expected = set(KospexDependencies().get_package_template())
         [r] = extract_gradle_lockfile(_lock(tmp_path, "g:a:1=runtimeClasspath\nempty=\n"))
         assert set(r) == set(_template()) == expected
+
+    def test_a_locked_version_is_pinned_not_a_minimum(self, tmp_path):
+        """A bare version is a floor in a Gradle build file, exact in a lockfile."""
+        from kospex_dependencies import KospexDependencies
+        from kospex.extractors.constraints import classify_constraint
+        [r] = extract_gradle_lockfile(_lock(tmp_path, "g:a:1.0=runtimeClasspath\nempty=\n"))
+        system = KospexDependencies._constraint_system(r, "maven")
+        assert classify_constraint(r["package_version"], system) == ("pinned", "")
 
     def test_two_versions_of_a_module_are_two_records(self, tmp_path):
         records = extract_gradle_lockfile(_lock(
