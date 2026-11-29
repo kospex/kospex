@@ -1,6 +1,6 @@
 # Hotspots: remove the command, fix the page
 
-Status: thinking and direction, not an implementation spec. Nothing here is built.
+Status: thinking and direction. The first stage is built (see below), the rest is not.
 Related: #518 (`kospex hotspot` crashes, and saves by default).
 
 A hotspot is a file that changes often and is hard to change.
@@ -12,6 +12,24 @@ A hotspot is a file that changes often and is hard to change.
 3. Count lines ourselves where scc gives none.
 4. An out-of-band hotspots rebuild that stores per-file results.
 5. Later, not in the MVP: query-driven views for an org or server.
+
+## First stage: remove the command, tidy the page
+
+The page still works from live queries.
+
+- `kospex hotspot` and its README row are removed. The tables are kept.
+- Complexity reads "not rated" and a missing line count "not counted". This is decided
+  when the page is drawn: the database still holds 0. A non-zero value is always shown.
+  The languages are listed in `kospex_web.UNRATED_LANGUAGES`.
+- Deleted files are hidden, with a "Show deleted files" link. Until renames are merged,
+  old names of renamed files count as deleted.
+- The page has breadcrumbs, and its headings say what the figures cover.
+
+Not done: a row limit, a language filter beyond the table's search box, rename merging,
+and our own line counts.
+
+Possible later: store `NULL` for the complexity of an unrated file, in the file metadata
+step, so that other readers of `file_metadata` get the same answer as the page.
 
 ## What `kospex hotspot` set out to do
 
@@ -138,6 +156,34 @@ score combining the two is not part of the MVP.
 
 The page needs them, which also fixes it not naming the repository. Use the shared
 `_breadcrumb.html` with the page name "Hotspots".
+
+## Tracking renames
+
+Worth recording somewhere, such as a table of renames or a column on `commit_files`.
+
+`path_change` already marks a rename (it is empty otherwise), so a boolean column would
+repeat it. Filtering on it is not quick by itself, because no index on `commit_files`
+starts with `_repo_id`:
+
+| Lookup, read-only, 8.9M-row `commit_files` | Time |
+|---|---|
+| A repository's 130,972 renames | 15 to 19s |
+| A repository's 44 renames | 15s |
+
+A partial index would avoid the scan, with no new column:
+
+```sql
+CREATE INDEX ... ON commit_files(_repo_id)
+ WHERE path_change IS NOT NULL AND path_change <> '';
+```
+
+On a scratch copy holding only the repository with 130,972 renames (1.6M rows) it took the
+lookup from 0.28s to 0.08s. It has not been tried on the full table. A query must repeat
+the same `WHERE` terms to use it, and partial indexes work on SQLite 3.26.
+
+The page's current query already reads every row it needs, so merging renames there can
+use `path_change` without any index. A separate table would be worth it for following
+chains of renames once rather than on each request.
 
 ## Org and server views
 
