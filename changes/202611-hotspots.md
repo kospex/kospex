@@ -9,7 +9,9 @@ A hotspot is a file that changes often and is hard to change.
 
 1. Remove `kospex hotspot` and its README row. Keep the tables. Closes #518.
 2. Fix kweb's `/hotspots/{repo_id}`.
-3. Fill `file_metadata.authors` and `commits`, probably out of band.
+3. Count lines ourselves where scc gives none.
+4. An out-of-band hotspots rebuild that stores per-file results.
+5. Query-driven views for an org or server.
 
 ## What `kospex hotspot` set out to do
 
@@ -66,54 +68,130 @@ saw as a delete plus an add (no `path_change`, so it stays split).
 
 ### Deleted files
 
-After renames are merged, a path with no `latest = 1` row in `file_metadata` no longer
-exists. Hide these, or show them only on request. No migration needed.
+After renames are merged, a path in `commit_files` with no `latest = 1` row in
+`file_metadata` no longer exists. Hide these by default, with a "Show deleted files"
+filter.
+
+On the kospex repository the current `file_metadata` rows matched `git ls-files` exactly
+(644 each), so the test is sound there. A repository with commits but no current file
+metadata would show every file as deleted. The database checked had none, but the rebuild
+should refuse that case.
 
 ### Lines and complexity
 
-- Lines come from scc, which does not count a language it does not know. Show
-  "not counted", not `None`.
-- Complexity should read "not rated" for files such as Markdown. Markdown, JSON, YAML,
-  HTML, SQL and CSS all have a maximum of 0 in the data checked. Decide by language, not
-  by the value, because a Python file can really score 0.
+- Where scc gives no count, count the lines ourselves.
+- Skip binary files and show "not counted" for them, never `None`.
+- Complexity should read "not rated" for files such as Markdown, and for any file scc did
+  not analyse. Markdown, JSON, YAML, HTML, SQL and CSS all have a maximum of 0 in the data
+  checked. For files scc did analyse, decide by language, not by the value, because a
+  Python file can really score 0.
+
+How often there is no count today (current files):
+
+| Scope | Files | No line count |
+|---|---|---|
+| kospex repository | 644 | 9 (1.4%) |
+| One database, 409 repositories | 590,756 | 95,151 (16.1%) |
+
+What those 95,151 are, judged by whether the first 8,000 bytes hold a NUL byte:
+
+| Kind | Share |
+|---|---|
+| Text | 80.7% |
+| Binary | 18.5% |
+| Empty | 0.4% |
+| Not a regular file on disk | 0.3% |
+
+Most of the text is a language kospex records as `Unknown` (66,168 files), such as
+snapshot, baseline and test output files. About 5,800 are JavaScript or TypeScript, which
+scc does know. In the three repositories with the most of these, scc's directory walk
+left all of them out, yet counted samples when they were named directly. The rule causing
+that was not identified.
+
+Notes for building it:
+
+- Counting needs the file on disk, so it belongs in the file metadata step, not in a
+  rebuild from the database.
+- A count of our own fills `Lines` only. `Code` stays empty, which tells it apart from an
+  scc count without a new column.
+- Anything that totals `Lines` would change. Those places have not been checked.
 
 ### Filters
 
-Filtering by language alone would hide dependency files that matter. Dependency files
-already carry a `dependencies` tag in `file_metadata.tech_type`.
+- "Show deleted files", off by default.
+- Language. On its own it would hide dependency files that matter, which already carry a
+  `dependencies` tag in `file_metadata.tech_type`.
+- Groups: code, dependency files, docs, all. There is no ready-made tag for "code" or
+  "docs": 632 of the 644 current files had an empty `tech_type`, so those two would have to
+  come from `Language`.
 
-There is no ready-made tag for "code" or "docs": 632 of the 644 current files had an empty
-`tech_type`. Those groups would have to come from `Language`. A starting set: code,
-dependency files, docs, all.
+### Time window
+
+All time by default.
 
 ### Ranking
 
 Sort or score on commits and complexity together, so that files with no rating do not
 crowd out code. The formula is undecided.
 
-## Stored counts: `authors` and `commits`
+### Breadcrumbs
 
-Both columns exist and are never filled (620,948 rows in one database, all empty).
+The page needs them, which also fixes it not naming the repository. Use the shared
+`_breadcrumb.html` with the page name "Hotspots".
 
-- Compute out of band, so a sync does not hold the write lock longer (#305, #517).
-  `kospex rebuild` is the likely home: it already recomputes derived data without
-  re-syncing, for a repo, org, server or everything.
-- From reading the code, not tested: an unchanged file keeps its row, and so its counts,
-  across a sync. A changed file gets a new row with empty counts until the next rebuild.
-- The page must show empty as "not yet calculated", not 0.
-- The counts need the same rename handling as the page. Put that in one place.
+## Org and server views
+
+Listing every file does not make sense above a repository. These views should answer a
+query, with a limit, for example:
+
+- the 10 most complex Java files on a server
+- the 100 files with the most contributors in an org
+
+A server view has nothing to show until a query is chosen. These rank across many
+repositories, so they should read stored results rather than aggregate `commit_files` on
+each request. That cost has not been measured.
+
+## Hotspots rebuild
+
+An out-of-band task, so a sync does not hold the write lock longer (#305, #517).
+`kospex rebuild` is the likely home: it already recomputes derived data without
+re-syncing, for a repo, org, server or everything.
+
+For each repository:
+
+1. Scan all of `commit_files`, which is the only record of deleted files.
+2. Merge renames.
+3. Mark a file deleted if it has no current `file_metadata` row.
+4. Store one row per file: current path, commits, distinct authors, deleted or not, and
+   when it was calculated.
+
+The page must show a repository that has not been rebuilt as "not yet calculated", not as
+zeros or as empty.
+
+`file_metadata.authors` and `commits` exist and are never filled (620,948 rows in one
+database, all empty). The rebuild can fill them for current files. They cannot hold
+deleted files, which is why the results need a table of their own.
 
 ## Tables and migrations
 
-None needed for anything above. If working out merged tallies on each request proves too
-slow on large repositories, storing them would justify a table. Measure first.
-`file_hotspots` is defined in `kospex_schema.py` but was not present in the database
-checked, so using it needs a migration (add columns in the migration only).
+Finding renames and deleted files needs no schema change, but storing the results does.
+`file_hotspots` is defined in `kospex_schema.py` but is not created in a database, and has
+no column for deleted files. A migration would create it, or a new table, with the columns
+the rebuild stores. Declare them in the migration only.
 
-## Open questions
+Stored totals are all-time. A later time window would need its own query or its own rows.
 
-- Which time window should the page default to?
-- Hide deleted files, or offer them as a filter?
-- Is size over time (snapshots) wanted at all?
+## Questions answered
+
+- Which time window should the page default to? **Answer: default: to all time**
+- Hide deleted files, or offer them as a filter? **Answer: Offer as a filter like "Show deleted files"**
+- Is size over time (snapshots) wanted at all? **Answer: possibly, MVP fix just current state**
 - If the CLI should show hotspots again, it should be a read-only view over the same
-  query as the page.
+  query as the page. **Answer: Yes, read-only**
+
+## Still open
+
+- The ranking formula.
+- Which org and server queries come first, and are they in the first version?
+- Should our own line counts go in `Lines`, as above, or in a separate column?
+- Should the page work from live queries until a repository has been rebuilt?
