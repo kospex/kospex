@@ -11,7 +11,7 @@ A hotspot is a file that changes often and is hard to change.
 2. Fix kweb's `/hotspots/{repo_id}`.
 3. Count lines ourselves where scc gives none.
 4. An out-of-band hotspots rebuild that stores per-file results.
-5. Query-driven views for an org or server.
+5. Later, not in the MVP: query-driven views for an org or server.
 
 ## What `kospex hotspot` set out to do
 
@@ -112,7 +112,7 @@ Notes for building it:
 
 - Counting needs the file on disk, so it belongs in the file metadata step, not in a
   rebuild from the database.
-- A count of our own fills `Lines` only. `Code` stays empty, which tells it apart from an
+- Our own count goes in `Lines` and fills nothing else. `Code` stays empty, which tells it apart from an
   scc count without a new column.
 - Anything that totals `Lines` would change. Those places have not been checked.
 
@@ -131,8 +131,8 @@ All time by default.
 
 ### Ranking
 
-Sort or score on commits and complexity together, so that files with no rating do not
-crowd out code. The formula is undecided.
+Default to commits, which is still an indicator. Sorting by complexity stays available. A
+score combining the two is not part of the MVP.
 
 ### Breadcrumbs
 
@@ -140,6 +140,8 @@ The page needs them, which also fixes it not naming the repository. Use the shar
 `_breadcrumb.html` with the page name "Hotspots".
 
 ## Org and server views
+
+Not in the MVP, which covers a single repository.
 
 Listing every file does not make sense above a repository. These views should answer a
 query, with a limit, for example:
@@ -165,8 +167,47 @@ For each repository:
 4. Store one row per file: current path, commits, distinct authors, deleted or not, and
    when it was calculated.
 
-The page must show a repository that has not been rebuilt as "not yet calculated", not as
-zeros or as empty.
+Until a repository has been rebuilt, the page works from live queries, within the limits
+below.
+
+## Live query timings
+
+`KospexQuery.hotspots()`, the page's current query, on a read-only connection to a
+populated database (SQLite delete mode, 8.9M `commit_files` rows). "First" is the first
+run in a new process; the operating system's cache was not cleared, so a cold start may be
+slower. One run of each.
+
+| `commit_files` rows | Rows returned | Current files | First | Second |
+|---|---|---|---|---|
+| 992 | 68 | 48 | 0.07s | 0.00s |
+| 3,612 | 708 | 644 | 0.35s | 0.02s |
+| 27,341 | 7,163 | 493 | 1.18s | 0.08s |
+| 881,228 | 84,351 | 36,892 | 20.6s | 14.7s |
+| 956,514 | 257,765 | 67,416 | 4.7s | 2.5s |
+| 1,641,975 | 367,863 | 81,391 | 12.9s | 7.5s |
+
+Why the fourth row is the slowest was not investigated.
+
+The page as it is, through a local kweb (server time only, not browser drawing):
+
+| Rows | Page size | Time |
+|---|---|---|
+| 68 | 0.3 MB | 0.04s |
+| 708 | 3.1 MB | 0.11s |
+| 7,163 | 31 MB | 0.58s |
+
+The three larger repositories were not requested. At about 4.4 KB a row, even their
+current files alone would make a page of 160 MB or more (estimated, not measured).
+
+What this means:
+
+- Live queries are fine for small and medium repositories, and may not be feasible for the
+  largest.
+- The page needs a row limit applied on the server. Hiding deleted files is not enough by
+  itself, and a limit does not shorten the aggregation.
+- Rename merging and the deleted-file test add work that these timings do not include.
+- In delete journal mode a query this long can make a writer fail with `database is
+  locked`, because writers wait 5 seconds. WAL avoids that.
 
 `file_metadata.authors` and `commits` exist and are never filled (620,948 rows in one
 database, all empty). The rebuild can fill them for current files. They cannot hold
@@ -189,9 +230,15 @@ Stored totals are all-time. A later time window would need its own query or its 
 - If the CLI should show hotspots again, it should be a read-only view over the same
   query as the page. **Answer: Yes, read-only**
 
+- How should commits and complexity combine into a ranking? **Answer: default to commits,
+  that's still an indicator**
+- Are org and server views in the first version? **Answer: repo only for MVP**
+- Should our own line counts go in `Lines` or a separate column? **Answer: use Lines**
+- Should the page work from live queries until a repository has been rebuilt? **Answer: yes,
+  use live queries, and time it, as it may not be feasible on some repos**
+
 ## Still open
 
-- The ranking formula.
-- Which org and server queries come first, and are they in the first version?
-- Should our own line counts go in `Lines`, as above, or in a separate column?
-- Should the page work from live queries until a repository has been rebuilt?
+- How many rows should the page show by default?
+- Above what size should the page ask for a rebuild instead of querying live?
+- Which org and server queries come first, after the MVP?
