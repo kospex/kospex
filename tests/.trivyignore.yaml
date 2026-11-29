@@ -27,7 +27,7 @@ vulnerabilities:
   - id: CVE-2025-47273
     purls:
       - "pkg:pypi/setuptools@70.3.0"
-    expired_at: 2026-12-31
+    expired_at: 2027-02-28
     statement: >-
       pip 26.2.x and 26.3 bundle only pkg_resources/__init__.py from setuptools
       70.3.0, not the setuptools package, so setuptools.package_index is not present.
@@ -39,7 +39,7 @@ vulnerabilities:
   - id: CVE-2026-59890
     purls:
       - "pkg:pypi/setuptools@70.3.0"
-    expired_at: 2026-12-31
+    expired_at: 2027-02-28
     statement: >-
       Same bundled pkg_resources as above. The flaw is in setuptools' sdist
       file list, which pip does not bundle and never runs from its vendored
