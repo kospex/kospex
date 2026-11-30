@@ -94,6 +94,9 @@ def test_help_names_the_settings(gitlab):
     ["--groups", "-out-repo-list", "x.txt"],
     ["--group", "acme", "-ssh-clone-url"],
     ["--group", "acme", "-active", "0"],
+    ["--tree"],
+    ["--group", "acme", "--tree"],
+    ["-test-auth", "--tree"],
 ])
 def test_option_combinations_that_are_refused(gitlab, args):
     run(*args, code=2)
@@ -162,6 +165,21 @@ def test_groups_table_shows_each_parent_id(gitlab):
     assert "parent_id" in out
     assert [row[:3] for row in rows] == [["acme", "41", ""],
                                          ["acme/platform", "52", "41"]]
+
+
+def test_groups_tree(gitlab, tmp_path):
+    gitlab.groups = [{"id": 63, "parent_id": 52, "full_path": "acme/platform/api"},
+                     {"id": 41, "parent_id": None, "full_path": "acme"},
+                     {"id": 52, "parent_id": 41, "full_path": "acme/platform"}]
+    raw = tmp_path / "groups.json"
+    out = run("--groups", "--tree", "-out-raw", str(raw))
+    cells = [line.split("│")[1:-1] for line in out.splitlines() if line.startswith("│")]
+    # One space of cell padding on each side; the rest is the indent.
+    assert [(c[0][1:].rstrip(), c[1].strip(), c[2].strip()) for c in cells] == [
+        ("acme", "41", ""), ("  platform", "52", "41"), ("    api", "63", "52")]
+    assert "full_path" not in out
+    assert "3 groups" in out
+    assert len(json.loads(raw.read_text())) == 3
 
 
 def test_groups_under_a_group(gitlab):

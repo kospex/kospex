@@ -6,6 +6,10 @@ The format of this changelog is based on [Keep a Changelog](https://keepachangel
 
 No database migration.
 
+### Added
+
+- **`kgit gitlab --groups --tree`** indents each group under its parent.
+
 ### Changed
 
 - **`kgit gitlab --groups` shows each group's `parent_id`**, blank for a top-level group.

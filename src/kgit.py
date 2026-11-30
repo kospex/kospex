@@ -1653,10 +1653,13 @@ def _gitlab_write_raw(path, items):
         _gitlab_write(path, json.dumps(data, indent=2) + "\n", "Raw JSON")
 
 
-def _gitlab_groups(client, group, out_raw):
+def _gitlab_groups(client, group, tree, out_raw):
     groups = GitLabQueries.list_groups(client, group)
-    columns = ["full_path", "id", "parent_id", "visibility"]
-    _gitlab_table(columns, [[g.get(column) for column in columns] for g in groups])
+    columns = ["id", "parent_id", "visibility"]
+    rows = (GitLabQueries.group_tree(groups) if tree
+            else [(g.get("full_path"), g) for g in groups])
+    _gitlab_table(["group" if tree else "full_path", *columns],
+                  [[label, *(g.get(column) for column in columns)] for label, g in rows])
     console.print(f"{len(groups)} groups")
     _gitlab_write_raw(out_raw, groups)
 
@@ -1695,6 +1698,8 @@ def _gitlab_projects(client, group, active, include_forks, skip_archived,
               help="Check the token works, and show its user, scopes and expiry.")
 @click.option("--groups", "groups", is_flag=True, default=False,
               help="List the groups you're a member of, or with --group, every level under it.")
+@click.option("--tree", "tree", is_flag=True, default=False,
+              help="With --groups, indent each group under its parent.")
 @click.option("--group", "--org", "-group", "group", default=None,
               help="A group's full path (acme/platform), id or URL. Lists its projects, "
                    "including all subgroups.")
@@ -1713,7 +1718,7 @@ def _gitlab_projects(client, group, active, include_forks, skip_archived,
 @click.option("-out-raw", "out_raw", type=click.Path(dir_okay=False),
               help="Write everything listed as JSON, without secret fields.")
 @click.pass_context
-def gitlab(ctx, test_auth, groups, group, server, active, include_forks, skip_archived,
+def gitlab(ctx, test_auth, groups, tree, group, server, active, include_forks, skip_archived,
            out_repo_list, ssh_clone_url, out_raw):
     """
     List GitLab groups and projects, on gitlab.com or your own server.
@@ -1733,6 +1738,7 @@ def gitlab(ctx, test_auth, groups, group, server, active, include_forks, skip_ar
       kgit gitlab -test-auth --server gitlab.example.com
       kgit gitlab --groups
       kgit gitlab --groups --group acme
+      kgit gitlab --groups --tree
       kgit gitlab --group acme/platform -active -out-repo-list repos.txt
       kgit clone -filename repos.txt
     """
@@ -1742,6 +1748,8 @@ def gitlab(ctx, test_auth, groups, group, server, active, include_forks, skip_ar
         ("-ssh-clone-url", ssh_clone_url)) if value]
     if test_auth and (groups or group or out_raw or project_only):
         raise click.UsageError("Use -test-auth on its own (with --server if needed).")
+    if tree and (test_auth or not groups):
+        raise click.UsageError("--tree only applies to --groups.")
     if groups and project_only:
         raise click.UsageError(f"{', '.join(project_only)} only apply to projects "
                                "(--group without --groups).")
@@ -1764,7 +1772,7 @@ def gitlab(ctx, test_auth, groups, group, server, active, include_forks, skip_ar
         if test_auth:
             _gitlab_auth(client)
         elif groups:
-            _gitlab_groups(client, group, out_raw)
+            _gitlab_groups(client, group, tree, out_raw)
         else:
             _gitlab_projects(client, group, active, include_forks, skip_archived,
                              out_repo_list, ssh_clone_url, out_raw)
