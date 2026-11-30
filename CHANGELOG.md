@@ -14,7 +14,9 @@ No database migration.
   every module Gradle resolved, transitive ones included. `is_dev` is false for a module on
   a production runtime classpath, true for one only on known test, tool or compile-only
   configurations, and unknown otherwise or when the file doesn't lock every production
-  runtime classpath. Every row is transitive, so `kospex sca` needs
+  runtime classpath. In `buildscript-gradle.lockfile` and `settings-gradle.lockfile` every
+  module is instead `is_dev` true, whatever its configuration, as they lock the build's
+  own classpath. Every row is transitive, so `kospex sca` needs
   `-scope all` to show them. `krunner osi` won't find `settings-gradle.lockfile` until
   panopticas tags it (#507).
 
