@@ -196,15 +196,17 @@ REGISTRY: tuple[Extractor, ...] = (
     Extractor("gradle-script", Kind.PACKAGE, _gradle_script,
               ("sca", "osi"), "maven",
               "kospex.extractors.gradle:extract_build_gradle"),
+    # Gradle's dependency lockfiles (#507). panopticas 0.0.24 doesn't tag
+    # settings-gradle.lockfile, so until it does `krunner osi` isn't offered it.
+    Extractor("gradle-lockfile", Kind.PACKAGE,
+              _matcher(r"(buildscript-|settings-)?gradle\.lockfile"),
+              ("sca", "osi"), "maven",
+              "kospex.extractors.gradlelock:extract_gradle_lockfile"),
     # --- package: recognised but no parser yet (-> sub-project D) ---
     # Tagged `dependencies` from panopticas 0.0.22 / 0.0.23. Named here so a consumer
     # sees "no parser yet" rather than an unrecognised file. package_type is
     # the deps.dev system a future parser would query, or None where deps.dev
     # has no such system (Packagist, Hex, Pub, Deno's JSR).
-    # Gradle's dependency lockfiles. Out of scope for the Gradle parser (#229):
-    # one on the development estate.
-    Extractor("gradle-lockfile", Kind.PACKAGE,
-              _matcher(r"(buildscript-)?gradle\.lockfile"), (), "maven", None),
     Extractor("sbt", Kind.PACKAGE, _matcher(r".+\.sbt"), (), "maven", None),
     Extractor("mill", Kind.PACKAGE,
               _matcher(r"(build|package)\.mill(\.yaml)?|build\.sc"), (), "maven", None),

@@ -9,6 +9,14 @@ No database migration.
 ### Added
 
 - **`kgit gitlab --groups --tree`** indents each group under its parent.
+- **Gradle lockfiles are read** by `kospex sca` and `krunner osi`: `gradle.lockfile`,
+  `buildscript-gradle.lockfile` and `settings-gradle.lockfile`, with the exact version of
+  every module Gradle resolved, transitive ones included. `is_dev` is false for a module on
+  a production runtime classpath, true for one only on known test, tool or compile-only
+  configurations, and unknown otherwise or when the file doesn't lock every production
+  runtime classpath. Every row is transitive, so `kospex sca` needs
+  `-scope all` to show them. `krunner osi` won't find `settings-gradle.lockfile` until
+  panopticas tags it (#507).
 
 ### Changed
 

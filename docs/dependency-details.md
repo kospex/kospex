@@ -51,6 +51,7 @@ section for that format.
 | `yarn.lock` | v1, Berry `__metadata.version` 6, 8, 10 | v1 ×116, Berry `__metadata.version` 10 ×39, 8 ×4, 6 ×1 |
 | `uv.lock` | `version` 1, any `revision` (1–3 measured) | `version=1` ×24 — `revision` 3 ×19, 2 ×4, 1 ×1 |
 | `build.gradle(.kts)` | Groovy and Kotlin DSL, read not evaluated | 1,291 files on disk |
+| `gradle.lockfile` | no version field; one line per module | 57 files, in five public repositories cloned for #507 |
 | `pom.xml` | POM model 4.0.0 | 14 files, all `modelVersion` 4.0.0 |
 
 The *versions seen* column comes from reading the working copies directly, with
@@ -1264,6 +1265,77 @@ retrofitting: **an unreadable file raises**, and **record every identity the fil
 asserts**. Prefer over-reporting: in a dependency inventory a false positive is visible
 and dismissible, a false negative is not.
 
+## `gradle.lockfile`, `buildscript-gradle.lockfile`, `settings-gradle.lockfile`
+
+**Parser:** `kospex.extractors.gradlelock:extract_gradle_lockfile`, for `sca` and `osi`.
+**Upstream:** [Dependency locking](https://docs.gradle.org/current/userguide/dependency_locking.html).
+**Measured (2026-11-30):** 57 lockfiles in five public repositories (Netflix/maestro 15,
+SonarSource/sonarlint-intellij 9 plus its
+`settings-gradle.lockfile`, CMSgov/ab2d 20, LINBIT/linstor-server 1,
+PostHog/posthog-android 11). All parse, to 7,494 rows: 2,579 `is_dev` false, 3,398 true
+and 1,517 NULL. The largest file is 100 KB. Counted from the clones, not the database.
+
+Every resolved module is a `resolved` row, transitive ones included. The file doesn't
+say which are direct.
+
+### Raises
+
+- unreadable, not UTF-8, or over 1 MiB (the build-file parser's `_read_text`)
+- a line that is neither `group:artifact:version=configuration[,...]`, nor `empty=`,
+  nor a comment, nor blank. That covers merge-conflict markers (the file would describe
+  two closures) and an extra colon
+- a control or format character in a line (NUL, ESC, U+202E): it would reach a terminal
+- `empty=` missing, or not the last line. It is last in all 57 files, so without it the
+  file is cut off, and reading it would drop rows silently
+
+### Returns `[]`
+
+Only for a file whose `empty=` line is all it has. Two of the 57 are.
+
+### Quirks and decisions
+
+- **`is_dev` is false on a production runtime classpath.** Production means
+  `runtimeClasspath` or `<prefix>RuntimeClasspath`, unless the name is a test one by the
+  build-file parser's `_TEST_CONFIGURATION`.
+- **It is true only on evidence:** every configuration the module is on is a known test,
+  tool or compile-only one, and the file covers everything that ships (next point). Any
+  other name makes it NULL, because a build can ship any configuration:
+  SonarSource/sonarlint-intellij copies `sqplugins` and `sloop` into its product. Tools
+  are listed in `_TOOL_CONFIGURATION`. A name missing from it costs a NULL, never a wrong
+  true, so add only names a plugin defines for its own tools.
+- **It is NULL instead of true when part of what ships isn't locked.** That is when the file names no production
+  runtime classpath, not even in `empty=`, or names a compile classpath without its runtime
+  one (Android with only debug's locked, or a lone `jmhRuntimeClasspath`). A build chooses which configurations it locks, and 13 of maestro's
+  15 lockfiles (1,328 rows) lock the compile and test classpaths but not the runtime one.
+  `testRuntimeClasspath` can't stand in, because it contains the runtime closure.
+- **`intellijPlatform*` classpaths are not production.** They resolve the IDE a plugin
+  runs inside, which the plugin doesn't ship.
+- **Compile-only modules are dev here and not in the build-file parser**, which can't see
+  the classpaths. The two rows of one module can disagree.
+- **The other two files are all dev:** they lock the build's own classpath.
+- **`declared_scope` holds every configuration**, sorted, so the rule can be changed from
+  stored rows.
+- **The record's `ecosystem` is `maven`, not `gradle`.** It isn't stored, but `gradle`
+  makes `_constraint_system` read a bare version as a minimum, and a locked version is
+  exact (`pinned`).
+- **A coordinate on two lines** is one row with both lines' configurations.
+- **Known limit: true is judged by configuration names.** A build that ships a
+  configuration named like a test, a tool or a compile classpath still gets true. Check
+  `declared_scope` before ruling a module out.
+- **`kospex sca FILE` shows none of these rows by default**, because `resolved` rows are
+  transitive. Use `-scope all`.
+- **Known limits of reading names:** a custom source set's runtime classpath that isn't
+  named like a test (`jmhRuntimeClasspath`) reads as production, an Android flavor that
+  starts with `test` (`testnetReleaseRuntimeClasspath`) reads as NULL, and a module only
+  on a Kotlin/Native compile classpath reads as dev if a JVM runtime classpath is locked.
+- **`settings-gradle.lockfile` isn't tagged by panopticas 0.0.24**, so `krunner osi` isn't
+  offered it. `kospex sca FILE` reads it.
+
+**Drift watch:** another line shape or a version field, any change to the
+`*RuntimeClasspath` names, and plugins renaming or adding tool configurations (unlisted
+ones read as NULL). The older one-file-per-configuration layout,
+`gradle/dependency-locks/*.lockfile`, isn't read; none of the five repositories has it.
+
 ## Tagged by panopticas 0.0.22 and 0.0.23 — #349
 
 panopticas 0.0.22 and 0.0.23 tagged about 40 more filenames `dependencies`, and the
@@ -1297,7 +1369,6 @@ repository, not real use.
 | `pipfile` / `pipfile-lock` | 2 / 1 | `pypi` | |
 | `poetry-lock`, `pdm-lock` | 2, 0 | `pypi` | |
 | `pylock` `pylock.toml`, `pylock.<name>.toml` | 4 | `pypi` | PEP 751; panopticas' `is_pylock`, see below |
-| `gradle-lockfile` `gradle.lockfile`, `buildscript-gradle.lockfile` | 1 | `maven` | replaced when a Gradle parser lands (#229) |
 | `mix-exs`, `mix-lock` | 1, 1 | `None` | Elixir; umbrella projects have a `mix.exs` per app |
 | `pubspec` `pubspec.yaml`, `pubspec_overrides.yaml` / `pubspec-lock` | 1 / 0 | `None` | Dart |
 | `deno-lock` `deno.lock` | 1 | `None` | mixes JSR and npm specifiers |
