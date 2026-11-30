@@ -108,6 +108,89 @@ class TestRows:
                                      "is_deprecated", "is_prerelease"}
 
 
+class TestRowsCountVulnerabilitiesNotRecords:
+    """OSV files one vulnerability under each database's ID (a GHSA record and its PYSEC
+    twin). The count is vulnerabilities (#524)."""
+
+    @staticmethod
+    def build(ids, records):
+        return {r["version"]: r for r in q.release_rows(
+            [rel(v) for v in ids], ids, records, "npm", "pkg", current_version="1.0.0")}
+
+    def test_real_requests_records_are_four_vulnerabilities_not_eight(self):
+        import json
+        from pathlib import Path
+
+        path = Path(__file__).parent / "data" / "osv" / "pypi_requests_2.25.0.json"
+        found = json.loads(path.read_text())["response"]["vulns"]
+        assert len(found) == 8          # 4 GHSA records and their 4 PYSEC twins
+        records = {r["id"]: r for r in found}
+
+        rows = q.release_rows([rel("2.25.0")], {"2.25.0": sorted(records)}, records,
+                              "PyPI", "requests", current_version="2.25.0")
+
+        assert rows[0]["advisory_count"] == 4
+        assert rows[0]["advisory_ids"] == ["GHSA-9hjg-9r4m-mvj7", "GHSA-9wx4-h78v-vm56",
+                                           "GHSA-gc5v-m9x4-r6x2", "GHSA-j8r2-6x86-q33q"]
+
+    def test_agrees_with_the_advisory_rows_sca_osv_shows(self):
+        import json
+        from pathlib import Path
+
+        path = Path(__file__).parent / "data" / "osv" / "pypi_requests_2.25.0.json"
+        found = json.loads(path.read_text())["response"]["vulns"]
+        records = {r["id"]: r for r in found}
+        rows = q.release_rows([rel("2.25.0")], {"2.25.0": sorted(records)}, records,
+                              "PyPI", "requests", current_version="2.25.0")
+        shown_by_sca = q.advisory_rows(found, "PyPI", "requests", "2.25.0")
+
+        assert rows[0]["advisory_count"] == len(shown_by_sca)
+        assert set(rows[0]["advisory_ids"]) == {r["id"] for r in shown_by_sca}
+
+    def test_records_that_alias_each_other_are_one(self):
+        records = {"GHSA-a": {**rec("GHSA-a"), "aliases": ["PYSEC-a", "CVE-1"]},
+                   "PYSEC-a": {**rec("PYSEC-a"), "aliases": ["GHSA-a", "CVE-1"]}}
+        got = self.build({"1.0.0": ["GHSA-a", "PYSEC-a"]}, records)
+        assert (got["1.0.0"]["advisory_count"], got["1.0.0"]["advisory_ids"]) == (1, ["GHSA-a"])
+
+    def test_a_chain_of_aliases_is_one(self):
+        records = {"A": {**rec("A"), "aliases": ["B"]}, "B": rec("B"),
+                   "C": {**rec("C"), "aliases": ["B"]}}
+        got = self.build({"1.0.0": ["A", "B", "C"]}, records)
+        assert got["1.0.0"]["advisory_count"] == 1
+
+    def test_unrelated_records_stay_separate(self):
+        records = {"A": {**rec("A"), "aliases": ["CVE-1"]},
+                   "B": {**rec("B"), "aliases": ["CVE-2"]}}
+        got = self.build({"1.0.0": ["A", "B"]}, records)
+        assert (got["1.0.0"]["advisory_count"], got["1.0.0"]["advisory_ids"]) == (2, ["A", "B"])
+
+    def test_a_withdrawn_twin_does_not_count_and_the_live_one_does(self):
+        records = {"A": {**rec("A", withdrawn="2024-01-01T00:00:00Z"), "aliases": ["B"]},
+                   "B": {**rec("B"), "aliases": ["A"]}}
+        got = self.build({"1.0.0": ["A", "B"]}, records)
+        assert (got["1.0.0"]["advisory_count"], got["1.0.0"]["advisory_ids"]) == (1, ["B"])
+
+    def test_every_twin_withdrawn_is_zero(self):
+        withdrawn = "2024-01-01T00:00:00Z"
+        records = {"A": {**rec("A", withdrawn=withdrawn), "aliases": ["B"]},
+                   "B": {**rec("B", withdrawn=withdrawn), "aliases": ["A"]}}
+        got = self.build({"1.0.0": ["A", "B"]}, records)
+        assert (got["1.0.0"]["advisory_count"], got["1.0.0"]["advisory_ids"]) == (0, [])
+
+    def test_a_twin_that_could_not_be_read_still_makes_the_release_unknown(self):
+        records = {"A": {**rec("A"), "aliases": ["B"]}, "B": None}
+        got = self.build({"1.0.0": ["A", "B"]}, records)
+        assert got["1.0.0"]["advisory_count"] is None
+
+    def test_severity_is_still_the_worst_across_a_merged_pair(self):
+        records = {"A": {**rec("A", "LOW"), "aliases": ["B"]},
+                   "B": {**rec("B", "HIGH"), "aliases": ["A"]}}
+        got = self.build({"1.0.0": ["A", "B"]}, records)
+        assert got["1.0.0"]["advisory_count"] == 1
+        assert got["1.0.0"]["worst_severity"] == "HIGH"
+
+
 class TestSummary:
     def test_percent_and_by_major(self):
         rows = ([row(f"3.0.{i}", 1 if i < 2 else 0) for i in range(4)]

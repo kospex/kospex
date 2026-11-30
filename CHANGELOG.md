@@ -14,6 +14,16 @@ No database migration.
 
 - **`kgit gitlab --groups` shows each group's `parent_id`**, blank for a top-level group.
 
+### Fixed
+
+- **`kospex advisory-history` counted one vulnerability once per database ID** (#524).
+  OSV files a vulnerability under each database's ID, so a GHSA record and its PYSEC twin
+  were two advisories: requests 2.31.0 showed 6 where `sca -package ... -osv` shows 3.
+  Records that share an ID or alias are now one, in the Advisories column and in `-json`
+  (`advisory_count`, and `advisory_ids` with one ID per vulnerability). PyPI and Go
+  counts drop; the share of releases with an advisory, the next clean release and the
+  worst severity do not change.
+
 ## 0.6.0 - 2026-11-30
 
 No database migration: `pip install -U kospex` is all that is needed.
