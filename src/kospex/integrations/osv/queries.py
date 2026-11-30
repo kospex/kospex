@@ -213,6 +213,31 @@ def _merge(rows):
     return first
 
 
+def _alias_groups(items, ids_of):
+    """`items` grouped by shared IDs: each group is one vulnerability.
+
+    `ids_of(item)` is the set of IDs an item answers to (its own and its aliases). Items
+    that share any ID are one group, including through a chain (A lists B, C lists B).
+    Groups keep the order of their first item, and items keep their order within a group,
+    so the first item of a group is the one OSV listed first.
+    """
+    groups = []
+    for item in items:
+        ids = ids_of(item)
+        touching = [i for i, group in enumerate(groups)
+                    if any(ids & ids_of(member) for member in group)]
+        if not touching:
+            groups.append([item])
+            continue
+        # The merged group takes the place of the earliest group it touches, so a
+        # later alias does not move an advisory below unrelated ones.
+        members = [member for i in touching for member in groups[i]] + [item]
+        for i in reversed(touching[1:]):
+            del groups[i]
+        groups[touching[0]] = members
+    return groups
+
+
 def advisory_rows(records, ecosystem, name, version=None):
     """One advisory_row() per vulnerability, in OSV's order.
 
@@ -221,20 +246,8 @@ def advisory_rows(records, ecosystem, name, version=None):
     sharing any ID or alias are merged, as deps.dev merges its advisoryKeys, so
     the count is vulnerabilities and not records.
     """
-    groups = []
-    for row in (advisory_row(record, ecosystem, name, version) for record in records):
-        touching = [i for i, group in enumerate(groups)
-                    if any(_ids(row) & _ids(member) for member in group)]
-        if not touching:
-            groups.append([row])
-            continue
-        # The merged group takes the place of the earliest group it touches, so a
-        # later alias does not move an advisory below unrelated ones.
-        members = [member for i in touching for member in groups[i]] + [row]
-        for i in reversed(touching[1:]):
-            del groups[i]
-        groups[touching[0]] = members
-    return [_merge(group) for group in groups]
+    rows = (advisory_row(record, ecosystem, name, version) for record in records)
+    return [_merge(group) for group in _alias_groups(rows, _ids)]
 
 
 def compare(osv_rows, depsdev_advisories):
@@ -293,8 +306,16 @@ def select_window(releases, start_version, limit, include_pre, order_key):
             "start": start}
 
 
+def _record_ids(record):
+    return {record.get("id"), *(record.get("aliases") or [])}
+
+
 def release_rows(releases, ids_by_version, records, ecosystem, name, current_version):
     """One row per release: its advisories with withdrawn ones dropped.
+
+    The count is vulnerabilities, not records: OSV files one under each database's ID
+    (a GHSA record and its PYSEC twin), and records that share an ID or alias are one.
+    `advisory_ids` has one ID per vulnerability, the first OSV listed.
 
     `ids_by_version[v]` is OSV's advisory IDs for v, or None when OSV did not give a
     full answer. `records` is {id: record, or None when the record could not be
@@ -308,7 +329,8 @@ def release_rows(releases, ids_by_version, records, ecosystem, name, current_ver
         count, shown, worst = None, None, ""
         if ids is not None and all(records.get(i) is not None for i in ids):
             live = [records[i] for i in ids if not records[i].get("withdrawn")]
-            count, shown = len(live), [r["id"] for r in live]
+            groups = _alias_groups(live, _record_ids)
+            count, shown = len(groups), [group[0]["id"] for group in groups]
             ranked = [s for s in (severity(r) for r in live) if s]
             if ranked:
                 worst = max(ranked, key=lambda s: _worst(s.label, s.score)).label
