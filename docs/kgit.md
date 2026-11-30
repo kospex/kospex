@@ -419,7 +419,15 @@ git itself when cloning over HTTPS.
 ```bash
 kgit gitlab --groups                  # the groups you're a member of
 kgit gitlab --groups --group acme     # every level of subgroups under acme
+kgit gitlab --groups --tree           # indented under their parents
 ```
+
+The table shows each group's `parent_id`, the `id` of the group above it. It is
+blank for a top-level group.
+
+`--tree` indents each group under its parent and shows its own name instead of
+`full_path`, so use the default table to copy a path for `--group`. A group whose
+parent isn't in the listing starts at the left with its full path.
 
 An administrator's token lists every group on the server.
 

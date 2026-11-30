@@ -4,6 +4,16 @@ The format of this changelog is based on [Keep a Changelog](https://keepachangel
 
 ## Unreleased
 
+No database migration.
+
+### Added
+
+- **`kgit gitlab --groups --tree`** indents each group under its parent.
+
+### Changed
+
+- **`kgit gitlab --groups` shows each group's `parent_id`**, blank for a top-level group.
+
 ### Fixed
 
 - **`kospex advisory-history` counted one vulnerability once per database ID** (#524).

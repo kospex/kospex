@@ -57,6 +57,28 @@ def list_groups(client, group=None):
     return _by("full_path", client.paginate(path, dict(_STABLE_ORDER)))
 
 
+def group_tree(groups):
+    """(label, group) pairs in tree order, the label indented under its parent.
+
+    The parent is the nearest group above that is in the listing; the label is the
+    path below it. A group with none listed shows its full path, unindented.
+    """
+    def segments(group):
+        return str(group.get("full_path") or "").split("/")
+
+    rows, above = [], []  # above: (lower-case segments, depth) of listed ancestors
+    for group in sorted(groups, key=lambda g: [s.lower() for s in segments(g)]):
+        path = segments(group)
+        key = [s.lower() for s in path]
+        while above and key[:len(above[-1][0])] != above[-1][0]:
+            above.pop()
+        depth = above[-1][1] + 1 if above else 0
+        name = "/".join(path[len(above[-1][0]) if above else 0:])
+        rows.append(("  " * depth + name, group))
+        above.append((key, depth))
+    return rows
+
+
 def list_projects(client, group):
     """Every project in the group's tree, without ones merely shared into it."""
     items = client.paginate(f"{_group_url(client, group)}/projects",
