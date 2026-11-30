@@ -4,8 +4,11 @@ The format of this changelog is based on [Keep a Changelog](https://keepachangel
 
 ## Unreleased
 
+No database migration.
+
 ### Added
 
+- **`kgit gitlab --groups --tree`** indents each group under its parent.
 - **Gradle lockfiles are read** by `kospex sca` and `krunner osi`: `gradle.lockfile`,
   `buildscript-gradle.lockfile` and `settings-gradle.lockfile`, with the exact version of
   every module Gradle resolved, transitive ones included. `is_dev` is false for a module on
@@ -14,6 +17,20 @@ The format of this changelog is based on [Keep a Changelog](https://keepachangel
   runtime classpath. Every row is transitive, so `kospex sca` needs
   `-scope all` to show them. `krunner osi` won't find `settings-gradle.lockfile` until
   panopticas tags it (#507).
+
+### Changed
+
+- **`kgit gitlab --groups` shows each group's `parent_id`**, blank for a top-level group.
+
+### Fixed
+
+- **`kospex advisory-history` counted one vulnerability once per database ID** (#524).
+  OSV files a vulnerability under each database's ID, so a GHSA record and its PYSEC twin
+  were two advisories: requests 2.31.0 showed 6 where `sca -package ... -osv` shows 3.
+  Records that share an ID or alias are now one, in the Advisories column and in `-json`
+  (`advisory_count`, and `advisory_ids` with one ID per vulnerability). PyPI and Go
+  counts drop; the share of releases with an advisory, the next clean release and the
+  worst severity do not change.
 
 ## 0.6.0 - 2026-11-30
 

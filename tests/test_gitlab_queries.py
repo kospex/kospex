@@ -8,6 +8,7 @@ from kospex.integrations.gitlab.queries import (
     active_projects,
     clone_urls,
     group_ref,
+    group_tree,
     list_groups,
     list_projects,
     printable,
@@ -157,3 +158,38 @@ def test_printable():
     assert printable(None) == ""
     assert printable(42) == "42"
     assert printable("ünï [red]") == "ünï [red]"
+
+
+def tree(*paths):
+    return [(label, g["full_path"]) for label, g in
+            group_tree([{"full_path": path} for path in paths])]
+
+
+def test_tree_indents_each_group_under_its_parent():
+    assert tree("acme", "acme/platform", "acme/platform/api", "acme/web") == [
+        ("acme", "acme"),
+        ("  platform", "acme/platform"),
+        ("    api", "acme/platform/api"),
+        ("  web", "acme/web"),
+    ]
+
+
+def test_tree_keeps_children_with_their_parent_when_a_sibling_shares_a_prefix():
+    # As plain text "acme-b" sorts between "acme" and "acme/web".
+    assert [path for _, path in tree("acme-b", "acme/web", "Acme")] == [
+        "Acme", "acme/web", "acme-b"]
+
+
+def test_tree_shows_the_full_path_when_no_parent_is_listed():
+    assert tree("acme/platform", "acme/platform/api", "other/team") == [
+        ("acme/platform", "acme/platform"),
+        ("  api", "acme/platform/api"),
+        ("other/team", "other/team"),
+    ]
+
+
+def test_tree_names_the_levels_missing_from_the_listing():
+    assert tree("acme", "acme/platform/api") == [
+        ("acme", "acme"),
+        ("  platform/api", "acme/platform/api"),
+    ]
