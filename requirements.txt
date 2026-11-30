@@ -29,7 +29,7 @@ pyyaml==6.0.4
 requests==2.34.2
 rich==15.0.0
 sqlite-fts4==1.0.3
-sqlite-utils==4.2.1
+sqlite-utils==4.2.2
 starlette==1.10.0
 tabulate==0.10.0
 typing-extensions==4.16.0
