@@ -1655,8 +1655,8 @@ def _gitlab_write_raw(path, items):
 
 def _gitlab_groups(client, group, out_raw):
     groups = GitLabQueries.list_groups(client, group)
-    _gitlab_table(["full_path", "id", "visibility"],
-                  [(g.get("full_path"), g.get("id"), g.get("visibility")) for g in groups])
+    columns = ["full_path", "id", "parent_id", "visibility"]
+    _gitlab_table(columns, [[g.get(column) for column in columns] for g in groups])
     console.print(f"{len(groups)} groups")
     _gitlab_write_raw(out_raw, groups)
 

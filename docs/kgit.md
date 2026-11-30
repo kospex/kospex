@@ -421,6 +421,9 @@ kgit gitlab --groups                  # the groups you're a member of
 kgit gitlab --groups --group acme     # every level of subgroups under acme
 ```
 
+The table shows each group's `parent_id`, the `id` of the group above it. It is
+blank for a top-level group.
+
 An administrator's token lists every group on the server.
 
 ### Projects

@@ -153,6 +153,17 @@ def test_groups(gitlab, tmp_path):
     assert len(json.loads(raw.read_text())) == 2
 
 
+def test_groups_table_shows_each_parent_id(gitlab):
+    gitlab.groups = [{"id": 41, "parent_id": None, "full_path": "acme"},
+                     {"id": 52, "parent_id": 41, "full_path": "acme/platform"}]
+    out = run("--groups")
+    rows = [[cell.strip() for cell in line.split("│")[1:-1]]
+            for line in out.splitlines() if line.startswith("│")]
+    assert "parent_id" in out
+    assert [row[:3] for row in rows] == [["acme", "41", ""],
+                                         ["acme/platform", "52", "41"]]
+
+
 def test_groups_under_a_group(gitlab):
     run("--groups", "--group", "acme")
     assert gitlab.calls == ["/groups/acme/descendant_groups"]
