@@ -8,10 +8,14 @@ included, with the configurations that resolve it::
     empty=spotbugsPlugins
 
 ``is_dev`` means "not in the production closure", and the production closure is
-what a production runtime classpath resolves. So a module on one is False and a
-module on none is True. That includes compile-only modules, which the
-build-file parser (gradle.py) records as False because a build file doesn't
-show the classpaths.
+what a production runtime classpath resolves. So a module on one is False.
+
+True needs evidence, because a build can ship any configuration it likes: every
+configuration the module is on must be a known test, tool or compile-only one.
+Any other name is None. A tool missing from ``_TOOL_CONFIGURATION`` costs an
+unknown, never a wrong True, so leave a name out when in doubt. The build-file
+parser (gradle.py) records compile-only modules as False instead, because a
+build file doesn't show the classpaths.
 
 A lockfile covers only the configurations the build locks. When it names no
 production runtime classpath, not even in ``empty=``, or names a compile
@@ -31,6 +35,32 @@ _EMPTY = re.compile(rf"empty=((?:{_NAME}(?:,{_NAME})*)?)")
 _RUNTIME_CLASSPATH = re.compile(r"runtimeClasspath|.+RuntimeClasspath")
 _COMPILE_CLASSPATH = re.compile(r"compileClasspath|.+CompileClasspath")
 
+
+# _TEST_CONFIGURATION takes any name starting "test", so an Android flavor called
+# testnet is one. That is safe for "doesn't ship for certain" but not for "dev".
+_TEST_FOR_CERTAIN = re.compile(
+    r"^(?:test|androidTest|testFixtures)(?=[A-Z]|$)"
+    r"|[a-z](?:Test|AndroidTest|UnitTest|TestFixtures)(?=[A-Z]|$)")
+
+# Configurations of build plugins, which resolve tools and not what is built.
+_TOOL_CONFIGURATION = re.compile("|".join((
+    r"annotationProcessor", r".+AnnotationProcessor",
+    r"checkstyle", r"pmd", r".+PmdAuxClasspath", r"detekt", r"animalsniffer",
+    r"spotbugs", r"spotbugsPlugins", r"spotbugsSlf4j", r"spotless\d+",
+    r"jacocoAgent", r"jacocoAnt", r"koverJvmAgent", r"koverJvmReporter",
+    r"dokka(?:[A-Z]\w*)?(?:Plugin|Runtime)",
+    r"bcv-rt-jvm-cp-resolver",
+    r"kotlinCompilerClasspath", r"kotlinCompilerPluginClasspath\w*",
+    r"kotlinBuildToolsApiClasspath", r"kotlinKlibCommonizerClasspath",
+    r"kotlinAbiValidationCompatClasspath", r"kotlinInternalAbiValidation",
+    r"kotlinBouncyCastleConfiguration", r"swiftExportClasspathResolvable",
+    # The IDE a plugin runs inside. Not ...ComposedJar or ...Sandbox*, which
+    # hold the plugin itself.
+    r"intellijPlatformRuntimeClasspath", r"intellijPlatformJavaCompiler",
+    r"intellijPluginVerifier", r"marketplaceZipSigner", r"composeHotReloadAgent",
+    r"_internal-unified-test-platform-.+",
+)))
+
 # These lock the build's own classpath, not the application's.
 _BUILD_LOCKFILES = ("buildscript-gradle.lockfile", "settings-gradle.lockfile")
 
@@ -46,6 +76,14 @@ def is_production_configuration(name):
                 and not name.startswith("intellijPlatform"))
 
 
+def _is_dev_configuration(name):
+    """Whether a configuration is known not to ship."""
+    return bool(_TEST_FOR_CERTAIN.search(name)
+                or _TOOL_CONFIGURATION.fullmatch(name)
+                or _COMPILE_CLASSPATH.fullmatch(name)
+                or name == "compileOnlyDependenciesMetadata")
+
+
 def _runtime_of(compile_classpath):
     prefix = compile_classpath[:-len("compileClasspath")]
     return prefix + ("RuntimeClasspath" if prefix else "runtimeClasspath")
@@ -58,7 +96,7 @@ def _all_runtime_locked(locked):
         _runtime_of(name) in locked
         for name in locked
         if _COMPILE_CLASSPATH.fullmatch(name)
-        and not _TEST_CONFIGURATION.search(name))
+        and not _TEST_FOR_CERTAIN.search(name))
 
 
 def extract_gradle_lockfile(path):
@@ -109,7 +147,7 @@ def extract_gradle_lockfile(path):
             record["is_dev"] = True
         elif any(map(is_production_configuration, configurations)):
             record["is_dev"] = False
-        elif covered:
+        elif covered and all(map(_is_dev_configuration, configurations)):
             record["is_dev"] = True
         records.append(record)
     return records

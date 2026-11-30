@@ -1270,9 +1270,10 @@ and dismissible, a false negative is not.
 **Parser:** `kospex.extractors.gradlelock:extract_gradle_lockfile`, for `sca` and `osi`.
 **Upstream:** [Dependency locking](https://docs.gradle.org/current/userguide/dependency_locking.html).
 **Measured (2026-11-30):** 57 lockfiles in five public repositories (Netflix/maestro 15,
-SonarSource/sonarlint-intellij 10, CMSgov/ab2d 20, LINBIT/linstor-server 1,
-PostHog/posthog-android 11). All parse, to 7,494 rows: 2,579 `is_dev` false, 3,509 true
-and 1,406 NULL. The largest file is 100 KB. Counted from the clones, not the database.
+SonarSource/sonarlint-intellij 9 plus its
+`settings-gradle.lockfile`, CMSgov/ab2d 20, LINBIT/linstor-server 1,
+PostHog/posthog-android 11). All parse, to 7,494 rows: 2,579 `is_dev` false, 3,398 true
+and 1,517 NULL. The largest file is 100 KB. Counted from the clones, not the database.
 
 Every resolved module is a `resolved` row, transitive ones included. The file doesn't
 say which are direct.
@@ -1293,11 +1294,16 @@ Only for a file whose `empty=` line is all it has. Two of the 57 are.
 
 ### Quirks and decisions
 
-- **`is_dev` is false on a production runtime classpath, else true**, when the file
-  covers everything that ships (next point). Production means
+- **`is_dev` is false on a production runtime classpath.** Production means
   `runtimeClasspath` or `<prefix>RuntimeClasspath`, unless the name is a test one by the
   build-file parser's `_TEST_CONFIGURATION`.
-- **Otherwise it is NULL instead of true.** That is when the file names no production
+- **It is true only on evidence:** every configuration the module is on is a known test,
+  tool or compile-only one, and the file covers everything that ships (next point). Any
+  other name makes it NULL, because a build can ship any configuration:
+  SonarSource/sonarlint-intellij copies `sqplugins` and `sloop` into its product. Tools
+  are listed in `_TOOL_CONFIGURATION`. A name missing from it costs a NULL, never a wrong
+  true, so add only names a plugin defines for its own tools.
+- **It is NULL instead of true when part of what ships isn't locked.** That is when the file names no production
   runtime classpath, not even in `empty=`, or names a compile classpath without its runtime
   one (Android with only debug's locked, or a lone `jmhRuntimeClasspath`). A build chooses which configurations it locks, and 13 of maestro's
   15 lockfiles (1,328 rows) lock the compile and test classpaths but not the runtime one.
@@ -1313,21 +1319,21 @@ Only for a file whose `empty=` line is all it has. Two of the 57 are.
   makes `_constraint_system` read a bare version as a minimum, and a locked version is
   exact (`pinned`).
 - **A coordinate on two lines** is one row with both lines' configurations.
-- **Known limit: what ships isn't always on a runtime classpath.** A build can copy any
-  configuration into its distribution. SonarSource/sonarlint-intellij does that with
-  `sqplugins` and `sloop`, so 13 modules it ships are `is_dev` true. Don't use `is_dev`
-  alone to rule a module out; check `declared_scope`.
+- **Known limit: true is judged by configuration names.** A build that ships a
+  configuration named like a test, a tool or a compile classpath still gets true. Check
+  `declared_scope` before ruling a module out.
 - **`kospex sca FILE` shows none of these rows by default**, because `resolved` rows are
   transitive. Use `-scope all`.
 - **Known limits of reading names:** a custom source set's runtime classpath that isn't
   named like a test (`jmhRuntimeClasspath`) reads as production, an Android flavor that
-  starts with `test` (`testnetReleaseRuntimeClasspath`) reads as a test, and a module only
+  starts with `test` (`testnetReleaseRuntimeClasspath`) reads as NULL, and a module only
   on a Kotlin/Native compile classpath reads as dev if a JVM runtime classpath is locked.
 - **`settings-gradle.lockfile` isn't tagged by panopticas 0.0.24**, so `krunner osi` isn't
   offered it. `kospex sca FILE` reads it.
 
-**Drift watch:** another line shape or a version field, and any change to the
-`*RuntimeClasspath` names. The older one-file-per-configuration layout,
+**Drift watch:** another line shape or a version field, any change to the
+`*RuntimeClasspath` names, and plugins renaming or adding tool configurations (unlisted
+ones read as NULL). The older one-file-per-configuration layout,
 `gradle/dependency-locks/*.lockfile`, isn't read; none of the five repositories has it.
 
 ## Tagged by panopticas 0.0.22 and 0.0.23 — #349

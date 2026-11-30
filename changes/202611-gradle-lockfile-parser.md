@@ -14,9 +14,10 @@ it, and `docs/dependency-details.md` describes what shipped:
    `settings-gradle.lockfile`.
 
 Review added: NULL also applies when only some production variants are locked, `empty=`
-must be the last line (this replaces point 3), and control characters raise. **Open:**
-sonarlint-intellij ships modules from configurations that aren't runtime classpaths, and
-the rule calls those dev.
+must be the last line (this replaces point 3), and control characters raise. After review, rule C was replaced on the dev side: dev needs
+every configuration to be a known test, tool or compile-only one, and any other name is
+NULL. sonarlint-intellij ships modules from `sqplugins` and `sloop`, which rule C called
+dev. 111 of the 7,494 rows moved from dev to unknown; no production row changed.
 
 ## Intent
 

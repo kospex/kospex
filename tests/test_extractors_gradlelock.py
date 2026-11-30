@@ -218,3 +218,59 @@ class TestPartlyLocked:
 
     def test_a_hyphenated_runtime_classpath_is_production(self):
         assert is_production_configuration("my-appRuntimeClasspath")
+
+
+class TestDevNeedsEvidence:
+    """A build can ship any configuration, so only names known not to ship make
+    a module dev. SonarSource/sonarlint-intellij ships `sqplugins` and `sloop`."""
+
+    def _is_dev(self, tmp_path, configurations):
+        return extract_gradle_lockfile(_lock(
+            tmp_path, f"g:a:1={configurations}\ng:z:1=runtimeClasspath\nempty=\n"
+        ))[0]["is_dev"]
+
+    @pytest.mark.parametrize("configurations", [
+        "sqplugins",
+        "sloop",
+        "sqplugins,testRuntimeClasspath",              # every name must be known
+        "pmd,sloop",
+        "intellijPlatformComposedJar",                 # what goes in the plugin
+        "intellijPlatformSandboxRuntimeClasspath",
+        "implementationDependenciesMetadata",
+        "pmdRules",                                    # tool names match whole
+        "myspotbugs",
+        "Checkstyle",
+        "dokkaBundle",
+        "testnetReleaseRuntimeClasspath",              # an Android flavor
+        "testnetReleaseBundle",
+    ])
+    def test_unknown(self, tmp_path, configurations):
+        assert self._is_dev(tmp_path, configurations) is None
+
+    @pytest.mark.parametrize("configurations", [
+        "compileClasspath", "compileOnlyDependenciesMetadata",
+        "annotationProcessor", "debugAnnotationProcessor", "testAnnotationProcessor",
+        "checkstyle", "pmd", "mainPmdAuxClasspath", "spotbugs", "spotbugsSlf4j",
+        "spotbugsPlugins", "spotless865459188", "detekt", "animalsniffer",
+        "jacocoAgent", "jacocoAnt", "koverJvmAgent", "koverJvmReporter",
+        "dokkaHtmlPlugin", "dokkaGfmPartialRuntime", "bcv-rt-jvm-cp-resolver",
+        "kotlinCompilerClasspath", "kotlinCompilerPluginClasspathMain",
+        "kotlinBuildToolsApiClasspath", "kotlinKlibCommonizerClasspath",
+        "kotlinAbiValidationCompatClasspath", "kotlinInternalAbiValidation",
+        "kotlinBouncyCastleConfiguration", "swiftExportClasspathResolvable",
+        "intellijPlatformJavaCompiler", "intellijPluginVerifier",
+        "marketplaceZipSigner", "composeHotReloadAgent",
+        "_internal-unified-test-platform-core",
+        "compileClasspath,pmd,testRuntimeClasspath",
+    ])
+    def test_dev(self, tmp_path, configurations):
+        assert self._is_dev(tmp_path, configurations) is True
+
+    def test_a_flavor_named_like_a_test_needs_its_runtime_classpath(self, tmp_path):
+        records = extract_gradle_lockfile(_lock(
+            tmp_path, "g:a:1=testnetReleaseCompileClasspath\n"
+                      "g:z:1=runtimeClasspath\nempty=\n"))
+        assert records[0]["is_dev"] is None
+
+    def test_a_runtime_classpath_wins_over_an_unknown_name(self, tmp_path):
+        assert self._is_dev(tmp_path, "runtimeClasspath,sloop") is False

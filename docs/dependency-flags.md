@@ -559,8 +559,9 @@ name is part of `declared_scope` (`commonTest.implementation`). See
 [Dependency configurations](https://docs.gradle.org/current/userguide/dependency_configurations.html).
 
 A Gradle lockfile states no dev flag either. It lists the configurations that resolve each
-module, recorded raw in `declared_scope`, and `is_dev` is read from which of them are
-production runtime classpaths.
+module, recorded in `declared_scope` (sorted), and `is_dev` is read from their names: False
+on a production runtime classpath, True when every one is a known test, tool or
+compile-only configuration, otherwise NULL.
 
 yarn's upstream vocabulary is not quoted here either. What its lockfile states was
 measured instead, when the parser landed: neither v1 nor Berry records a dev,
