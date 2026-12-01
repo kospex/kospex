@@ -71,20 +71,39 @@ def test_coverage_toggle_is_wired_before_the_file_table():
     assert '$("#coverage_toggle")' not in html
 
 
-def test_unsupported_warning_visible_without_expanding_details():
+def test_unsupported_warning_is_a_count_with_the_detail_behind_explain_why():
+    import re
     import kospex_web as KospexWeb
     files = [{"_repo_id": "s~o~r", "Provider": p}
              for p in ("a/build.sbt", "b/build.sbt", "package.json")]
     _, commentary = KospexWeb.osi_extraction_view(files, extracted_keys=set())
     html = _render({"commentary": commentary, "file_number": 3,
                     "unsupported": KospexWeb.unsupported_dependency_files(files)})
-    # Outside the collapsed #coverage_details block
+    text = lambda h: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", h))
+    # Outside the collapsed #coverage_details block: the count and nothing else
     visible = html.split('id="coverage_details"')[0]
     assert 'id="unsupported_files"' in visible
-    assert "build.sbt" in visible
+    assert "2 files not analysed" in text(visible)
+    assert "build.sbt" not in visible
+    assert "no parser for them yet" not in visible
+    assert " of 3 dependency files" not in text(visible)
     assert ">explain why<" in html
     # The toggle sits under the warning it explains
     assert html.index('id="unsupported_files"') < html.index('id="coverage_toggle"')
+    # The rest of the sentence is inside the collapsed block, with the names
+    details = text(html.split('id="coverage_details"')[1])
+    assert "kospex has no parser for them yet, so their packages are not shown:" in details
+    assert "build.sbt (2)" in details
+
+
+def test_unsupported_count_is_singular_for_one_file():
+    import re
+    import kospex_web as KospexWeb
+    files = [{"_repo_id": "s~o~r", "Provider": "build.sbt"}]
+    html = _render({"file_number": 1,
+                    "unsupported": KospexWeb.unsupported_dependency_files(files)})
+    visible = re.sub(r"<[^>]+>", "", html.split('id="coverage_details"')[0])
+    assert "1 file not analysed" in visible
 
 
 def test_column_descriptions_match_development_status_bands():

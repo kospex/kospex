@@ -9,6 +9,8 @@ The format of this changelog is based on [Keep a Changelog](https://keepachangel
 - **`/osi/` Dependency File Summary groups files by type** (for example every `*.csproj`
   on one row), showing the ecosystem and whether kospex parses it. Expand a row for the
   file names.
+- **`/osi/` coverage warning is shorter.** It now says "N files not analysed"; the
+  explanation and the most common file names are behind "explain why".
 
 ## 0.6.1 - 2026-12-01
 
