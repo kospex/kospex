@@ -5,7 +5,7 @@ import kweb2
 def _render(context):
     tmpl = kweb2.templates.get_template("osi.html")
     base = {"request": None, "data": [], "file_number": 0,
-            "dep_files": [], "status": {},
+            "file_types": [], "status": {},
             "commentary": {"no_parser": {}, "not_a_source": {}, "not_scanned": 0},
             "status_days": {"active": 90, "aging": 180, "stale": 365}}
     base.update(context)
@@ -158,3 +158,35 @@ def test_toggle_says_show_details_when_nothing_to_explain():
     html = _render({"file_number": 1, "unsupported": None})
     assert ">show details<" in html
     assert 'id="unsupported_files"' not in html
+
+
+def _types(*paths):
+    import kospex_web as KospexWeb
+    return KospexWeb.dependency_file_types(
+        [{"_repo_id": "s~o~r", "Provider": p} for p in paths])
+
+
+def _summary_table(html):
+    return html.split('id="dep_summary"')[1].split("</table>")[0]
+
+
+def test_file_summary_is_one_row_per_type_with_names_inside():
+    table = _summary_table(_render({"file_types": _types("a/App.csproj", "b/Api.csproj")}))
+    body = table.split("<tbody")[1]
+    assert body.count("<tr") == 1
+    for heading in ("File type", "Ecosystem", "# Files", "# Repos", "Parsed by kospex?"):
+        assert heading in table
+    assert "<details" in body and "*.csproj" in body
+    assert "App.csproj" in body and "Api.csproj" in body
+    assert "nuget" in body
+
+
+def test_file_summary_empty_scope_renders():
+    table = _summary_table(_render({"file_types": []}))
+    assert "<tr" not in table.split("<tbody")[1]
+
+
+def test_file_names_are_escaped():
+    html = _render({"file_types": _types("x/<img src=x>.csproj")})
+    assert "<img src=x>" not in html
+    assert "&lt;img src=x&gt;.csproj" in html

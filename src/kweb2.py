@@ -749,14 +749,13 @@ def osi(request: Request, id: Optional[str] = None):
 
         file_number = len(deps)
         status = KospexUtils.repo_stats(deps, "committer_when")
-        filenames = KospexUtils.filenames_by_repo_id(deps)
 
         return templates.TemplateResponse(
             request, "osi.html",
             {
                 "data": deps,
                 "file_number": file_number,
-                "dep_files": filenames,
+                "file_types": KospexWeb.dependency_file_types(deps),
                 "status": status,
                 "commentary": commentary,
                 "unsupported": unsupported,

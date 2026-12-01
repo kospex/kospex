@@ -2,6 +2,14 @@
 
 The format of this changelog is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
+## Unreleased
+
+### Changed
+
+- **`/osi/` Dependency File Summary groups files by type** (for example every `*.csproj`
+  on one row), showing the ecosystem and whether kospex parses it. Expand a row for the
+  file names.
+
 ## 0.6.1 - 2026-12-01
 
 No database migration.
