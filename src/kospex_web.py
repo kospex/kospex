@@ -5,7 +5,7 @@ import re
 import shlex
 import kospex_schema as KospexSchema
 import kospex_utils as KospexUtils
-from kospex.extractors.registry import classify
+from kospex.extractors.registry import Kind, classify
 
 # Friendly labels for the classify() kinds shown in the /osi/ commentary.
 _KIND_LABELS = {
@@ -18,6 +18,63 @@ _KIND_LABELS = {
 }
 # Kinds recognised but not a package source kospex scans (so not "awaiting a parser").
 _NOT_A_SOURCE_KINDS = {"sca_config", "lockfile"}
+
+
+# Display label per registry entry, for the file summary on /osi/.
+FILE_TYPE_LABELS = {
+    "pypi-requirements": "requirements files",
+    "pyproject": "pyproject.toml",
+    "npm-packagejson": "package.json",
+    "pnpm-lock": "pnpm-lock.yaml",
+    "npm-lock": "package-lock.json",
+    "npm-shrinkwrap": "npm-shrinkwrap.json",
+    "go-mod": "go.mod",
+    "nuget-csproj": "*.csproj",
+    "uv-lock": "uv.lock",
+    "yarn-lock": "yarn.lock",
+    "maven-pom": "pom.xml",
+    "gradle-version-catalog": "libs.versions.toml",
+    "gradle-build": "build.gradle(.kts)",
+    "gradle-settings": "settings.gradle(.kts)",
+    "gradle-script": "Other Gradle scripts",
+    "gradle-lockfile": "gradle.lockfile",
+    "sbt": "*.sbt",
+    "mill": "Mill build files",
+    "cargo-toml": "Cargo.toml",
+    "cargo-lock": "Cargo.lock",
+    "gemfile": "Gemfile",
+    "gemfile-lock": "Gemfile.lock",
+    "gemspec": "*.gemspec",
+    "composer-json": "composer.json",
+    "composer-lock": "composer.lock",
+    "pipfile": "Pipfile",
+    "pipfile-lock": "Pipfile.lock",
+    "poetry-lock": "poetry.lock",
+    "pdm-lock": "pdm.lock",
+    "pylock": "pylock.toml",
+    "mix-exs": "mix.exs",
+    "mix-lock": "mix.lock",
+    "pubspec": "pubspec.yaml",
+    "pubspec-lock": "pubspec.lock",
+    "bun-lock": "bun.lock / bun.lockb",
+    "deno-lock": "deno.lock",
+    "nuget-fsproj-vbproj": "*.fsproj / *.vbproj",
+    "nuspec": "*.nuspec",
+    "nuget-central-versions": "Directory.Packages.props",
+    "nuget-lock": "packages.lock.json",
+    "dotnet-tools": "dotnet-tools.json",
+    "paket": "Paket files",
+    "pnpm-workspace": "pnpm-workspace.yaml",
+    "python-version": ".python-version",
+    "nvmrc": ".nvmrc",
+    "ruby-version": ".ruby-version",
+    "dockerfile": "Dockerfile",
+    "dependabot": "dependabot.yml",
+    "renovate": "Renovate config",
+    "go-sum": "go.sum",
+    "yarn-pnp": "Yarn PnP loaders",
+}
+_UNRECOGNISED_LABEL = "Unrecognised files"
 
 
 def get_id_params(request_id,request_params=None):
@@ -445,6 +502,46 @@ def osi_extraction_view(files, extracted_keys):
 
     return files, {"no_parser": no_parser, "not_a_source": not_a_source,
                    "not_scanned": not_scanned}
+
+
+def dependency_file_types(files):
+    """Group /osi/ dependency files by the registry entry classify() returns,
+    so every *.csproj is one row whatever it is called.
+
+    files: file_metadata dicts, each with _repo_id and Provider.
+    Returns one dict per type, most files first: label, ecosystem (package
+    kinds only), files, repos, parsed ("yes", "no" or "not a package source")
+    and names, the file names inside it with their own files and repos counts.
+    Files matching no entry form one "unrecognised" type.
+    """
+    types = {}
+    for f in files:
+        provider = f.get("Provider") or ""
+        entry = classify(provider).extractor
+        group = types.setdefault(entry.name if entry else None, {"entry": entry, "names": {}})
+        name = os.path.basename(provider) or "-"
+        group["names"].setdefault(name, []).append(f.get("_repo_id"))
+
+    rows = []
+    for group in types.values():
+        entry = group["entry"]
+        is_package = entry is not None and entry.kind == Kind.PACKAGE
+        if entry is not None and entry.scanners:
+            parsed = "yes"
+        else:
+            parsed = "no" if entry is None or is_package else "not a package source"
+        names = [{"name": name, "files": len(repos), "repos": len(set(repos) - {None})}
+                 for name, repos in group["names"].items()]
+        all_repos = {r for repos in group["names"].values() for r in repos}
+        rows.append({
+            "label": FILE_TYPE_LABELS[entry.name] if entry else _UNRECOGNISED_LABEL,
+            "ecosystem": entry.package_type if is_package else None,
+            "files": sum(n["files"] for n in names),
+            "repos": len(all_repos - {None}),
+            "parsed": parsed,
+            "names": sorted(names, key=lambda n: (-n["files"], n["name"])),
+        })
+    return sorted(rows, key=lambda r: (-r["files"], r["label"]))
 
 
 # Summary page status circles. Diameter is percentage + 40px, so the smallest
