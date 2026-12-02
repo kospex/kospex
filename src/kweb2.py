@@ -2318,6 +2318,7 @@ def dependencies(
             "osi_url": f"/osi/{id}" if id else "/osi/",
             "freshness": freshness,
             "never_checked": never_checked,
+            **KospexWeb.dependency_fix_commands(id, params.get("repo_id"), file_path),
             **KospexWeb.scope_context(params, "Dependencies"),
         }
         if file_path:

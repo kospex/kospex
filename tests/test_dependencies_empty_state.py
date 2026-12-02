@@ -151,7 +151,8 @@ def test_unsupported_warning_shows_with_data_and_links_to_osi():
     html = _render({"data": [row], "unsupported": unsupported, "osi_url": f"/osi/{REPO}"})
     assert 'id="unsupported_files"' in html
     visible = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", html))
-    assert "2 of 3 dependency files not analysed" in visible
+    assert "2 files not analysed" in visible
+    assert "2 of 3 dependency files" not in visible
     assert "build.sbt (2)" in visible
     assert f'href="/osi/{REPO}"' in html
     assert 'id="myTable"' in html

@@ -142,7 +142,6 @@
                     </p>
                     {% if unsupported %}
                     {# The count, with the toggle beside it; the explanation is in #coverage_details #}
-                    {% set unsupported_compact = true %}
                     {% set unsupported_toggle = coverage_toggle_link %}
                     {% include '_unsupported_files_warning.html' %}
                     {% elif has_why or not not_scanned %}

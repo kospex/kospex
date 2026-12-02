@@ -13,6 +13,9 @@ The format of this changelog is based on [Keep a Changelog](https://keepachangel
   "explain why" beside it, which shows the explanation and the most common file names.
   "N supported files not yet scanned" is its own line, with "show how" revealing the
   commands to run.
+- **`/dependencies/` warnings match `/osi/`.** "N files not analysed" has "explain why"
+  beside it, and a stale "Last checked" has "show how to fix" with the `krunner osi` and
+  `kospex sca -save` commands, for the file when the page is narrowed to one.
 
 ## 0.6.1 - 2026-12-01
 
