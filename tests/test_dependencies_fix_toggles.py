@@ -94,6 +94,18 @@ def test_unsupported_is_a_count_with_explain_why_and_the_detail_hidden():
     assert f'href="/osi/{REPO}"' in detail
 
 
+def test_the_not_analysed_line_ends_the_line():
+    # inline-flex put "Last checked" on the same line as "explain why"
+    files = [{"_repo_id": REPO, "Provider": "a/build.sbt"}]
+    html = _render({"unsupported": KospexWeb.unsupported_dependency_files(files),
+                    "freshness": _fresh()})
+    tag = html.split('<p id="unsupported_files"')[1].split(">")[0]
+    classes = re.search(r'class="([^"]*)"', tag).group(1).split()
+    assert "flex" in classes and "inline-flex" not in classes
+    last = html.split('<p id="last_checked"')[1].split(">")[0]
+    assert "inline-flex" not in re.search(r'class="([^"]*)"', last).group(1).split()
+
+
 def test_toggles_are_bound_by_one_script_before_the_table():
     html = _stale_page()
     script = html.index("querySelectorAll('[data-reveal]')")

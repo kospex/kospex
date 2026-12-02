@@ -68,7 +68,7 @@
                     </div>
                     {% endif %}
                     {% if freshness %}
-                    <p id="last_checked" class="mt-3 text-sm text-gray-600 inline-flex items-center"
+                    <p id="last_checked" class="mt-3 text-sm text-gray-600 flex items-center"
                        title="Oldest last_checked of the dependencies shown{% if freshness.newest and freshness.newest != freshness.oldest %} (newest {{ freshness.newest }} UTC){% endif %}. Flagged when older than {{ freshness.max_age_days }} days or when any row has no check date.">
                         {% if freshness.stale %}
                         <svg class="h-4 w-4 mr-1 text-orange-400" fill="currentColor" viewBox="0 0 20 20" role="img" aria-label="Warning: dependency data may be out of date">
