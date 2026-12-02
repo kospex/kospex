@@ -17,7 +17,7 @@
 - The "Individual Files" table does not change.
 - File names are untrusted: rely on template autoescaping, never `|safe`.
 - Every `REGISTRY` entry has a display label, enforced by a test.
-- Non-package kinds say they are not a package source, not "no". Files matching no entry form one "unrecognised" row.
+- Scan config and lockfiles say "not a package source"; every other unparsed type, Dockerfile and runtime version files included, says "no" (the rule behind the "files not analysed" count, `_NOT_A_SOURCE_KINDS`). Files matching no entry form one "unrecognised" row. (Amended after review: the plan first said all non-package kinds.)
 - No customer names, no commercial product names, no session URLs in any artifact or commit. Commits end with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 
 ## Review Focus
@@ -108,7 +108,7 @@ Expected: FAIL, `module 'kospex_web' has no attribute 'FILE_TYPE_LABELS'`
 
 - [ ] **Step 3: Implement `FILE_TYPE_LABELS` and `dependency_file_types()`**
 
-Group on `classify(provider).extractor` (`None` is the unrecognised group); names are `os.path.basename(provider)`, `-` when there is no provider. `ecosystem` is `package_type` for `Kind.PACKAGE` entries only. `parsed` is `yes` when the entry has scanners; otherwise `no` for `Kind.PACKAGE` and for the unrecognised row, else `not a package source`. Sort types and names by (files descending, name).
+Group on `classify(provider).extractor` (`None` is the unrecognised group); names are `os.path.basename(provider)`, `-` when there is no provider. `ecosystem` is `package_type` for `Kind.PACKAGE` entries only. `parsed` is `yes` when the entry has scanners; `not a package source` when its kind is in `_NOT_A_SOURCE_KINDS`; otherwise `no`. Sort types and names by (files descending, name).
 
 Labels, exactly:
 

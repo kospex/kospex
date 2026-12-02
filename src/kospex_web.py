@@ -530,8 +530,8 @@ def dependency_file_types(files):
 
     files: file_metadata dicts, each with _repo_id and Provider.
     Returns one dict per type, most files first: label, ecosystem (package
-    kinds only), files, repos, parsed ("yes", "no" or "not a package source")
-    and names, the file names inside it with their own files and repos counts.
+    kinds only), files, repos, parsed ("yes", "no", or "not a package source" for
+    scan config and lockfiles) and names, the file names inside it with their own files and repos counts.
     Files matching no entry form one "unrecognised" type.
     """
     types = {}
@@ -548,8 +548,12 @@ def dependency_file_types(files):
         is_package = entry is not None and entry.kind == Kind.PACKAGE
         if entry is not None and entry.scanners:
             parsed = "yes"
+        elif entry is not None and entry.kind.value in _NOT_A_SOURCE_KINDS:
+            # The same rule unsupported_dependency_files() uses for its count, so the
+            # table says "no" for exactly the files the "not analysed" warning counts.
+            parsed = "not a package source"
         else:
-            parsed = "no" if entry is None or is_package else "not a package source"
+            parsed = "no"
         names = [{"name": name, "files": len(repos), "repos": len(set(repos) - {None})}
                  for name, repos in group["names"].items()]
         all_repos = {r for repos in group["names"].values() for r in repos}

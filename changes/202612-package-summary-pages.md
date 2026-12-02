@@ -138,8 +138,11 @@ Cargo.toml        cargo          44     11  no
 
 - Each row expands to the file names inside it, with their file and repo counts.
 - Every registry entry has a display label, enforced by a test over `REGISTRY`.
-- Non-package kinds (Dockerfile, `go.sum`, scan config) say they are not a package
-  source rather than "no". Files matching no entry form one "unrecognised" row.
+- Scan config and lockfiles (`dependabot.yml`, `go.sum`) say "not a package source".
+  Everything else kospex doesn't parse, Dockerfile and the runtime version files
+  included, says "no": the table follows the rule behind the "files not analysed"
+  count (`_NOT_A_SOURCE_KINDS`), so the two never disagree. Files matching no entry
+  form one "unrecognised" row.
 - The "Individual Files" table does not change.
 
 ### 2. `/dependencies/package/{scope}?ecosystem=npm&name=handlebars`

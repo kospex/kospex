@@ -34,10 +34,30 @@ def test_monorepo_counts_every_file_and_the_repo_once():
     assert (row["files"], row["repos"]) == (50, 1)
 
 
-def test_non_package_kinds_are_not_a_package_source():
-    rows = _by_label([_f("Dockerfile"), _f("go.sum"), _f(".github/dependabot.yml"), _f(".nvmrc")])
+def test_dockerfile_and_runtime_version_files_say_no_like_the_warning():
+    rows = _by_label([_f("Dockerfile"), _f(".nvmrc"), _f(".python-version"), _f(".ruby-version")])
+    assert {r["parsed"] for r in rows.values()} == {"no"}
+    assert {r["ecosystem"] for r in rows.values()} == {None}
+
+
+def test_scan_config_and_lockfiles_are_not_a_package_source():
+    rows = _by_label([_f("go.sum"), _f(".github/dependabot.yml"), _f("renovate.json"),
+                      _f(".pnp.cjs")])
     assert {r["parsed"] for r in rows.values()} == {"not a package source"}
     assert {r["ecosystem"] for r in rows.values()} == {None}
+
+
+def test_table_says_no_exactly_when_the_warning_counts_the_file():
+    names = ["Dockerfile", ".nvmrc", ".python-version", ".ruby-version", "go.sum",
+             ".github/dependabot.yml", "renovate.json", ".pnp.cjs", "Cargo.toml",
+             "build.sbt", "setup.py", "package.json", "pom.xml", "uv.lock"]
+    for name in names:
+        files = [_f(name)]
+        counted = KospexWeb.unsupported_dependency_files(files) is not None
+        (row,) = KospexWeb.dependency_file_types(files)
+        assert (row["parsed"] == "no") == counted, name
+        assert (row["parsed"] == "not a package source") == (
+            not counted and row["parsed"] != "yes"), name
 
 
 def test_unmatched_and_missing_names_form_one_unrecognised_row():
