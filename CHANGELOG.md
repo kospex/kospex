@@ -10,6 +10,7 @@ The format of this changelog is based on [Keep a Changelog](https://keepachangel
   time, top active (last 90 days) or both, and shows the top 5, 10 or all. It has the
   same breadcrumb as the Developers page, the date columns are last, and the Commit
   Summary section is gone.
+- **kweb's repo page links to the key person page**, after Commit and Tenure statistics.
 
 ## 0.6.1 - 2026-12-01
 

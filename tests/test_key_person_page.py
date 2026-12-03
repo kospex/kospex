@@ -50,3 +50,11 @@ def test_labels_are_rendered_and_commits_stays_the_sort(db, kweb):
     html = _html(kweb)
     assert "All time · Active" in html
     assert 'order: [[2, "desc"]]' in html
+
+
+def test_repo_page_links_to_key_person_after_tenure(db, kweb):
+    request = Request({"type": "http", "method": "GET", "path": f"/repo/{API}",
+                       "headers": [], "query_string": b"", "app": kweb.app})
+    html = kweb.repo(request, repo_id=API).body.decode()
+    link = re.search(rf'href="/key-person/{API}"[^>]*>\s*Key person\s*</a', html)
+    assert link and html.index(f'href="/tenure/{API}"') < link.start()
