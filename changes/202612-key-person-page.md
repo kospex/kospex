@@ -1,6 +1,6 @@
 # Key Person page: breadcrumb, Top N selector, all-time / active labels
 
-Status: design, awaiting approval. Page: `/key-person/{repo_id}`.
+Status: design approved. Page: `/key-person/{repo_id}`.
 
 ## Why
 
@@ -16,8 +16,10 @@ the list, and match the Developers page.
 - **Removed:** the Commit Summary section, including its "View commits" link.
 - **Selector:** "Show top: 5 / 10 / All", as `?top=`. Default 5. Any other value
   means 5.
-- **Table:** the current Key People table with the same columns and sort, plus a
-  "Top N in" column after Author showing `All time`, `Active` or both.
+- **Table:** the current Key People table with the same sort, plus a "Top N in"
+  column after Author showing `All time`, `Active` or both.
+- **Column order:** Author, Top N in, Commits, Merges, % Commits, Active
+  Commits, % Active, Tenure (Years), First Commit, Last Commit.
 - **Heading above it:** "Top 5 of all time and top 5 active (last 90 days)".
 - **All:** every author, heading "All authors". The column is headed "Active"
   and marks authors with a commit in the last 90 days.
