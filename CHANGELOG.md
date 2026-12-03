@@ -2,6 +2,17 @@
 
 The format of this changelog is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
+## Unreleased
+
+### Changed
+
+- **kweb's key person page** (`/key-person/{repo_id}`) marks each author as top all
+  time, top active (last 90 days) or both, and shows the top 5, 10 or all. It has the
+  same breadcrumb as the Developers page, the date columns are last, and the Commit
+  Summary section is gone. It also shows the all-time and active (90 days) bus
+  factor at 50%, as `krunner bus-factor` calculates it, bots excluded.
+- **kweb's repo page links to the key person page**, after Commit and Tenure statistics.
+
 ## 0.6.1 - 2026-12-01
 
 No database migration.
