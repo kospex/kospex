@@ -1,6 +1,12 @@
 # Key Person page: breadcrumb, Top N selector, all-time / active labels
 
-Status: design approved. Page: `/key-person/{repo_id}`.
+Status: built. Page: `/key-person/{repo_id}` (`?top=5|10|all`).
+
+Files: `src/kospex/key_person_view.py` (selection, labels, heading),
+`src/kweb2.py`, `src/templates/key_person.html`, `src/templates/repo_view.html`
+(a "Key person" link after "Commit and Tenure statistics", added after the
+design, with a help line), `docs/kweb/index.md`, `CHANGELOG.md`,
+`tests/test_key_person_view.py`, `tests/test_key_person_page.py`.
 
 ## Why
 
