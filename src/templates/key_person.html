@@ -54,6 +54,25 @@
                         {{ heading }}
                     </h2>
 
+                    <!-- Bus factor: "-" when the window has no commits to measure -->
+                    <div class="mb-6">
+                        <dl class="flex flex-wrap gap-8 mb-2">
+                            <div>
+                                <dt class="text-xs font-medium text-gray-500 uppercase tracking-wider">All time bus factor</dt>
+                                <dd class="text-2xl font-bold text-gray-900" data-bus-factor="all-time">{{ bus_factor or '-' }}</dd>
+                            </div>
+                            <div>
+                                <dt class="text-xs font-medium text-gray-500 uppercase tracking-wider">Active bus factor (last 90 days)</dt>
+                                <dd class="text-2xl font-bold text-gray-900" data-bus-factor="active">{{ active_bus_factor or '-' }}</dd>
+                            </div>
+                        </dl>
+                        <p class="text-sm text-gray-600">
+                            Bus factor is the fewest people who together wrote at least 50% of the commits.
+                            The lower it is, the more the project depends on a few people.
+                            Merge commits and bots are not counted.
+                        </p>
+                    </div>
+
                     <div class="overflow-x-auto">
                         <table
                             class="min-w-full divide-y divide-gray-200"

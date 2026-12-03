@@ -8,6 +8,7 @@ import pytest
 from starlette.requests import Request
 
 from test_repos_page_stats import db, kweb  # noqa: F401 (fixtures)
+from test_repos_present import _commit
 
 API = "github.com~acme~api"
 
@@ -50,6 +51,31 @@ def test_labels_are_rendered_and_commits_stays_the_sort(db, kweb):
     html = _html(kweb)
     assert "All time · Active" in html
     assert 'order: [[2, "desc"]]' in html
+
+
+def _bus_factor(html, name):
+    return re.search(rf'data-bus-factor="{name}">\s*([^<]*?)\s*<', html).group(1)
+
+
+def test_bus_factors_exclude_bots_and_are_explained(db, kweb):
+    # old@ now has 5 of 11 human commits; the bot would make both factors 1
+    for i in range(4):
+        _commit(db, API, "old@example.com", 500, f"old{i}")
+    for i in range(4):
+        _commit(db, API, f"n{i}@example.com", 5, f"new{i}")
+    for i in range(20):
+        _commit(db, API, "dependabot[bot]@users.noreply.github.com", 5, f"bot{i}")
+    html = _html(kweb)
+    assert _bus_factor(html, "all-time") == "2"
+    assert _bus_factor(html, "active") == "3"
+    assert "fewest people who together wrote at least 50% of the commits" in html
+    assert html.index("top 5 active (last 90 days)") < html.index("data-bus-factor")
+
+
+def test_active_bus_factor_with_no_recent_commits_is_a_dash(db, kweb):
+    db.execute("DELETE FROM commits WHERE _repo_id = ?", [API])
+    _commit(db, API, "old@example.com", 500, "only")
+    assert _bus_factor(_html(kweb), "active") == "-"
 
 
 def test_repo_page_links_to_key_person_after_tenure(db, kweb):

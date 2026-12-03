@@ -8,6 +8,11 @@ Files: `src/kospex/key_person_view.py` (selection, labels, heading),
 design, with a help line), `docs/kweb/index.md`, `CHANGELOG.md`,
 `tests/test_key_person_view.py`, `tests/test_key_person_page.py`.
 
+Also added after the design: under the table heading, the all-time and active
+(90 days) bus factor with a short explanation. The figures are
+`authorship.bus_factor_row`'s at 50%, bots and merges excluded, so they match
+`krunner bus-factor`.
+
 ## Why
 
 The page mixes the top authors of all time with the top active authors in one

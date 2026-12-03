@@ -1253,6 +1253,12 @@ def key_person(request: Request, repo_id: str):
         key_people = key_person_view.build(
             kospex.key_person(repo_id=repo_id, top=None), top)
 
+        # As `krunner bus-factor`: 50%, merges and bots excluded, 90 days
+        bus = KospexAuthorship.bus_factor_row(
+            {"_repo_id": repo_id},
+            kospex.author_commit_aggregates([repo_id], days=90)[repo_id],
+            [50], 90, "", KospexAuthorship.bot_checker())
+
         return templates.TemplateResponse(
             request, "key_person.html",
             {
@@ -1262,6 +1268,8 @@ def key_person(request: Request, repo_id: str):
                 "top": str(top or "all"),
                 "top_choices": key_person_view.TOP_CHOICES,
                 "heading": key_person_view.heading(top),
+                "bus_factor": bus["human_bus_factor_50"],
+                "active_bus_factor": bus["active_human_bus_factor_50"],
                 **KospexWeb.scope_context({"repo_id": repo_id}, "Key Person"),
             },
         )
