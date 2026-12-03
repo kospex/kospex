@@ -1,0 +1,52 @@
+"""kweb's /key-person/ page, rendered by calling the handler.
+
+Design: changes/202612-key-person-page.md
+"""
+import re
+
+import pytest
+from starlette.requests import Request
+
+from test_repos_page_stats import db, kweb  # noqa: F401 (fixtures)
+
+API = "github.com~acme~api"
+
+
+def _html(kweb, query=""):
+    request = Request({"type": "http", "method": "GET", "path": f"/key-person/{API}",
+                       "headers": [], "query_string": query.encode(), "app": kweb.app})
+    return kweb.key_person(request, repo_id=API).body.decode()
+
+
+def test_header_and_removed_summary(db, kweb):
+    html = _html(kweb)
+    assert 'aria-label="Breadcrumb"' in html and ">Key Person</span>" in html
+    assert "Commit Summary" not in html
+    assert "/commits/?repo_id=" not in html
+    assert "Developer Status" in html
+
+
+def test_column_order(db, kweb):
+    table = re.search(r'id="key_people_table".*?</thead>', _html(kweb), re.S).group()
+    headers = [" ".join(h.split()) for h in re.findall(r"<th\b[^>]*>(.*?)</th>", table, re.S)]
+    assert headers == ["Author", "Top 5 in", "Commits", "Merges", "% Commits",
+                       "Active Commits", "% Active", "Tenure (Years)",
+                       "First Commit", "Last Commit"]
+
+
+@pytest.mark.parametrize("query,selected,heading", [
+    ("", "5", "Top 5 of all time and top 5 active (last 90 days)"),
+    ("top=10", "10", "Top 10 of all time and top 10 active (last 90 days)"),
+    ("top=all", "all", "All authors"),
+    ("top=abc", "5", "Top 5 of all time and top 5 active (last 90 days)"),
+])
+def test_selector_and_heading(db, kweb, query, selected, heading):
+    html = _html(kweb, query)
+    assert heading in html
+    assert re.search(rf'<option value="{selected}"\s+selected', html)
+
+
+def test_labels_are_rendered_and_commits_stays_the_sort(db, kweb):
+    html = _html(kweb)
+    assert "All time · Active" in html
+    assert 'order: [[2, "desc"]]' in html

@@ -31,89 +31,27 @@
 
         <!-- Main content area -->
         <div class="container mx-auto px-4 mt-12">
-            <!-- Repository Header -->
-            <div class="bg-white border border-gray-200 rounded-lg shadow-sm mb-8">
-                <div class="p-6">
-                    <h1 class="text-3xl font-bold text-gray-900 mb-6">
-                        Key Person Analysis - {{ repo_id }}
-                    </h1>
-
-                    <h2 class="text-2xl font-bold text-gray-900 mb-4">
-                        Commit Summary
-                    </h2>
-
-                    <p class="mb-6">
-                        <a
-                            href="/commits/?repo_id={{ repo_id }}"
-                            class="text-blue-600 hover:text-blue-800 underline"
-                            >View commits for {{ repo_id }}</a
-                        >
-                    </p>
-
-                    <div class="overflow-x-auto">
-                        <table
-                            class="min-w-full divide-y divide-gray-200"
-                            id="commits_table"
-                        >
-                            <thead class="bg-gray-50">
-                                <tr>
-                                    <th
-                                        class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider"
-                                    >
-                                        Active
-                                    </th>
-                                    <th
-                                        class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider"
-                                    >
-                                        Aging
-                                    </th>
-                                    <th
-                                        class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider"
-                                    >
-                                        Stale
-                                    </th>
-                                    <th
-                                        class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider"
-                                    >
-                                        Unmaintained
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody class="bg-white divide-y divide-gray-200">
-                                <tr class="hover:bg-gray-50">
-                                    <td
-                                        class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-center"
-                                    >
-                                        {{ ranges.get('active') }}
-                                    </td>
-                                    <td
-                                        class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-center"
-                                    >
-                                        {{ ranges.get('aging') }}
-                                    </td>
-                                    <td
-                                        class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-center"
-                                    >
-                                        {{ ranges.get('stale') }}
-                                    </td>
-                                    <td
-                                        class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-center"
-                                    >
-                                        {{ ranges.get('unmaintained') }}
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+            <div class="mb-4">
+                {% include '_breadcrumb.html' %}
             </div>
+            <h1 class="text-3xl font-bold text-gray-900 mb-2">Key Person</h1>
+            {% include '_scope_label.html' %}
+
+            <form method="get" class="flex flex-wrap gap-2 mb-6">
+                <label for="top" class="text-sm text-gray-700 py-2">Show top</label>
+                <select id="top" name="top" onchange="this.form.submit()" class="border border-gray-300 rounded px-3 py-2 text-sm">
+                    {% for choice in top_choices %}
+                    <option value="{{ choice }}"{% if choice == top %} selected{% endif %}>{{ 'All' if choice == 'all' else choice }}</option>
+                    {% endfor %}
+                </select>
+            </form>
 
             <!-- Key People -->
             {% if key_people %}
             <div class="bg-white border border-gray-200 rounded-lg shadow-sm mb-8">
                 <div class="p-6">
                     <h2 class="text-2xl font-bold text-gray-900 mb-6">
-                        Key People
+                        {{ heading }}
                     </h2>
 
                     <div class="overflow-x-auto">
@@ -126,6 +64,9 @@
                                     <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                                         Author
                                     </th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        {{ 'Active' if top == 'all' else 'Top ' ~ top ~ ' in' }}
+                                    </th>
                                     <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                                         Commits
                                     </th>
@@ -137,12 +78,6 @@
                                         % Commits
                                     </th>
                                     <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                        Last Commit
-                                    </th>
-                                    <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                        First Commit
-                                    </th>
-                                    <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                                         Active Commits
                                     </th>
                                     <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -151,6 +86,12 @@
                                     <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                                         Tenure (Years)
                                     </th>
+                                    <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        First Commit
+                                    </th>
+                                    <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        Last Commit
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody class="bg-white divide-y divide-gray-200">
@@ -158,6 +99,9 @@
                                 <tr class="hover:bg-gray-50">
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                                         {{ person.author }}
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                        {{ person.label }}
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">
                                         {{ person.commits }}
@@ -168,12 +112,6 @@
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">
                                         {{ person['% commits'] }}
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right font-mono">
-                                        {{ person.last_commit }}
-                                    </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right font-mono">
-                                        {{ person.first_commit }}
-                                    </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">
                                         {{ person.active_commits }}
                                     </td>
@@ -182,6 +120,12 @@
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">
                                         {{ person['tenure'] }}
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right font-mono">
+                                        {{ person.first_commit }}
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right font-mono">
+                                        {{ person.last_commit }}
                                     </td>
                                 </tr>
                                 {% endfor %}
@@ -258,15 +202,6 @@
 
         <script>
             $(document).ready(function () {
-                // Initialize DataTables for commits summary
-                $("#commits_table").DataTable({
-                    responsive: true,
-                    paging: false,
-                    searching: false,
-                    info: false,
-                    ordering: false
-                });
-
                 // Initialize DataTables for developer status
                 $("#developer_status_table").DataTable({
                     responsive: true,
@@ -278,7 +213,7 @@
 
                 // Initialize DataTables for key people
                 $("#key_people_table").DataTable({
-                    order: [[1, "desc"]], // Sort by commits descending
+                    order: [[2, "desc"]], // Sort by commits descending
                     responsive: true,
                     pageLength: 25,
                     lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, "All"]],

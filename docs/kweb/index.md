@@ -94,7 +94,7 @@ These aren't all in the top menu, but are reachable by drilling down:
 | View | Path | Purpose |
 | ---- | ---- | ------- |
 | Orphans | `/orphans/` | Repos with no active committer still contributing |
-| Key person | `/key-person/{repo_id}` | Files and repos carrying single-contributor risk |
+| Key person | `/key-person/{repo_id}` | Top authors of all time and of the last 90 days (top 5, 10 or all) |
 | Collaboration | `/collab/{repo_id}` | Who works alongside whom in a repo |
 | File collaboration | `/file-collab/{repo_id}/` | Collaboration at the individual file level |
 | Hotspots | `/hotspots/{repo_id}` | Files that change often and are hard to change |

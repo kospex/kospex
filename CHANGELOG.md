@@ -2,6 +2,15 @@
 
 The format of this changelog is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
+## Unreleased
+
+### Changed
+
+- **kweb's key person page** (`/key-person/{repo_id}`) marks each author as top all
+  time, top active (last 90 days) or both, and shows the top 5, 10 or all. It has the
+  same breadcrumb as the Developers page, the date columns are last, and the Commit
+  Summary section is gone.
+
 ## 0.6.1 - 2026-12-01
 
 No database migration.

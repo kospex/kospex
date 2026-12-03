@@ -35,7 +35,7 @@ import kospex_schema as KospexSchema
 import kospex_stats as KospexStats
 import kospex_utils as KospexUtils
 import kospex_web as KospexWeb
-from kospex import developers_view
+from kospex import developers_view, key_person_view
 from api_routes import router as api_router
 from kospex.db.migrator import warn_if_behind
 from kospex.osi_queue import get_outcome as get_osi_outcome
@@ -1245,23 +1245,24 @@ def key_person(request: Request, repo_id: str):
 
         kospex = KospexQuery()
 
-        # Get commits summary data (same as repo view)
-        commit_ranges = kospex.commit_ranges(repo_id)
-
         # Get developer status (same as repo view)
         developers = kospex.developers(repo_id=repo_id)
         developer_status = KospexUtils.repo_stats(developers, "last_commit")
 
-        # Get key person data
-        key_people = kospex.key_person(repo_id=repo_id, top=5)
+        top = key_person_view.parse_top(request.query_params.get("top"))
+        key_people = key_person_view.build(
+            kospex.key_person(repo_id=repo_id, top=None), top)
 
         return templates.TemplateResponse(
             request, "key_person.html",
             {
                 "repo_id": repo_id,
-                "ranges": commit_ranges,
                 "developer_status": developer_status,
                 "key_people": key_people,
+                "top": str(top or "all"),
+                "top_choices": key_person_view.TOP_CHOICES,
+                "heading": key_person_view.heading(top),
+                **KospexWeb.scope_context({"repo_id": repo_id}, "Key Person"),
             },
         )
     except HTTPException:
