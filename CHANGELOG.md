@@ -21,6 +21,9 @@ No database migration.
 - **The web tests and `tests/manual/web_crawl.py` log in**, and the tests fail if a
   running kweb refuses them.
 
+- **`/clear-cache` is now a `POST`.** It empties kweb's request cache, so a `GET` is
+  refused (CWE-650). As a write it needs a login and a matching `Origin`.
+
 ### Added
 
 - **`kweb2.use_external_auth()`** lets an application that mounts kweb handle
