@@ -2,6 +2,30 @@
 
 The format of this changelog is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
+## Unreleased
+
+No database migration.
+
+### Changed
+
+- **Breaking: kweb requires a login, and refuses unauthenticated requests.** Enter the
+  passphrase set in `KOSPEX_WEB_PASSPHRASE`, or the one kweb prints when it starts.
+  Scripts that call kweb without credentials stop working: set `KOSPEX_API_TOKEN` and
+  send it as a bearer token (`/api/` only). Only `/login`, `/health` and `/static/` are
+  open. Methods other than `GET`, `HEAD` and `OPTIONS` also need a matching `Origin`
+  header unless they carry a valid token on `/api/`. Sessions last 8 hours and end
+  when kweb restarts. This does not make kweb safe to expose on a network. See
+  [Web UI authentication](https://docs.kospex.io/kweb/authentication).
+- **`kospex.auth.env` is created in your kospex home** on the next run of a command
+  such as `kospex`, `kgit` or `kweb`, with every line commented out.
+- **The web tests and `tests/manual/web_crawl.py` log in**, and the tests fail if a
+  running kweb refuses them.
+
+### Added
+
+- **`kweb2.use_external_auth()`** lets an application that mounts kweb handle
+  authentication itself.
+
 ## 0.6.2 - 2026-12-04
 
 ### Changed

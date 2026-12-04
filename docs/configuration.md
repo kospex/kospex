@@ -11,6 +11,7 @@ settings you can change.
 |---|---|---|
 | kospex home (config, database, logs) | `~/kospex` | `KOSPEX_HOME` |
 | Config file | `~/kospex/kospex.env` | `KOSPEX_CONFIG` |
+| [kweb secrets](kweb/authentication) | `~/kospex/kospex.auth.env` | follows `KOSPEX_HOME` |
 | SQLite database | `~/kospex/kospex.db` | `KOSPEX_DB` |
 | Database [backups](database) | `~/kospex/backups` | follows `KOSPEX_DB` |
 | Cloned repositories | `~/code` | `KOSPEX_CODE` |
@@ -124,6 +125,18 @@ These all follow the same order: environment, then `kospex.env`, then the defaul
 
 Tokens in `kospex.env` are stored in plain text. Keep the file readable only by you
 (`chmod 600 ~/kospex/kospex.env`).
+
+## Web UI authentication
+
+| Setting | If unset | What it does |
+|---|---|---|
+| `KOSPEX_WEB_PASSPHRASE` | generated at each start | The kweb login, at least 8 characters |
+| `KOSPEX_API_TOKEN` | off | Bearer token for kweb `/api/`, at least 32 characters |
+
+These two are read from the environment, then from `kospex.auth.env` in the kospex home.
+Put them in that file rather than `kospex.env`: its values are never copied into the
+environment, and kweb refuses to start if other users can access it (not checked on
+Windows). See [Web UI authentication](kweb/authentication).
 
 ## Logging
 

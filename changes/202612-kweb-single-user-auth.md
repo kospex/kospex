@@ -1,6 +1,6 @@
 # kweb single-user authentication
 
-**Status:** design approved, not built.
+**Status:** built. User docs: `docs/kweb/authentication.md`.
 
 ## Intent
 

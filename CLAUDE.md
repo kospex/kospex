@@ -28,6 +28,7 @@ Kospex is a CLI tool for analyzing git repositories and code to understand devel
 - **kweb_help_service.py** - Help system for web interface
 - **kweb_graph_service.py** - Graph visualization services
 - **kweb_security.py** - Security utilities for web interface
+- **kospex/web_auth.py** - kweb's login: settings, sessions and the deny-by-default middleware
 
 ### Additional Tools
 - **kgit.py** - Git operations wrapper with kospex directory structure
@@ -69,6 +70,7 @@ Kospex is a CLI tool for analyzing git repositories and code to understand devel
   ├── config.json          # Optional logging and system configuration
   ├── kospex.db            # Main SQLite database
   ├── kospex.env           # Environment variable overrides
+  ├── kospex.auth.env      # kweb passphrase and API token
   └── logs/                # Centralized logging directory
       ├── kospex.log       # Main CLI tool logs (daily rotation)
       ├── kgit.log         # Git operations logs
@@ -318,7 +320,8 @@ by hand.
 other suites `importorskip("httpx")` and skip a further 7. Nothing fails, so this is
 invisible unless you look at the skip reasons (`pytest -rs`).
 
-**Start a local `kweb` before committing or raising a PR**, so those 68 actually run:
+**Start a local `kweb` before committing or raising a PR**, so those 68 actually run. They log in:
+see "kweb authentication" below.
 
 ```bash
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8000/   # expect 200
@@ -413,6 +416,23 @@ an exported value outranks the user's own setting (#466). `KospexUtils.init()` l
 - `BITBUCKET_EMAIL` - Atlassian account email used as the basic-auth username with `BITBUCKET_API_TOKEN`.
 - `BITBUCKET_USERNAME` - Bitbucket account username (also required by the legacy app-password path).
 - `BITBUCKET_APP_PASSWORD` - **Legacy, retiring 2026-06-09** — Atlassian disables all existing app passwords on 2026-06-09. Still supported alongside `BITBUCKET_USERNAME` until then; scheduled for code removal shortly after the cutoff per `changes/20260507-bitbucket-api-token-support.md`.
+
+### kweb authentication
+kweb requires a login on every route except `/login`, `/health` and `/static/`
+(`src/kospex/web_auth.py`). User docs: `docs/kweb/authentication.md`.
+- `KOSPEX_WEB_PASSPHRASE` - login passphrase, at least 8 characters. Unset: one is generated
+  and printed at each start.
+- `KOSPEX_API_TOKEN` - bearer token for `/api/` only, at least 32 characters. Unset: off.
+
+Both come from the environment, then `$KOSPEX_HOME/kospex.auth.env` (mode 600, created by
+`KospexUtils.init()`, never copied into `os.environ`). Never print or log a configured value.
+- A new route is protected without being listed. Anything that changes data or starts an
+  action is never a `GET`.
+- Methods other than `GET`/`HEAD`/`OPTIONS` need a matching `Origin` unless they carry a
+  valid bearer token on `/api/`.
+- An application embedding kweb calls `kweb2.use_external_auth()`.
+- Live web tests and `web_crawl.py` need `KOSPEX_WEB_PASSPHRASE` (env or auth file). A server
+  that is up but refuses the login fails the tests; `SKIP_WEB_TESTS=true` skips them.
 
 ### Logging Environment Variables
 - `KOSPEX_LOG_LEVEL` - Global logging level: DEBUG, INFO, WARNING, ERROR (default: INFO)

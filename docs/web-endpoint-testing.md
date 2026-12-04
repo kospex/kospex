@@ -9,6 +9,7 @@ The web endpoint tests validate that all endpoints in `kweb2.py` and `api_routes
 - Test against a running kweb server on localhost:8000
 - Run locally for development and pre-commit validation
 - Skip automatically in GitHub Actions CI environment
+- Log in to the server, as [kweb requires](kweb/authentication)
 - Provide comprehensive coverage of all endpoints
 
 ## Prerequisites
@@ -16,6 +17,23 @@ The web endpoint tests validate that all endpoints in `kweb2.py` and `api_routes
 1. **Running kweb server**: You must have kweb running on localhost:8000
 2. **Test dependencies**: pytest and requests (installed via project dependencies)
 3. **Optional test data**: Some endpoints work better with data in the kospex database
+4. **The server's passphrase**: see below
+
+### Logging in
+
+The tests read `KOSPEX_WEB_PASSPHRASE` from the environment, then from
+`kospex.auth.env` in your kospex home. A passphrase that kweb generated is in neither,
+so set one in the auth file and restart kweb, or export the printed one:
+
+```bash
+export KOSPEX_WEB_PASSPHRASE=...
+pytest -m web
+```
+
+With no server running, the tests are skipped. With a server running that they cannot
+log in to, they **fail**. Set `SKIP_WEB_TESTS=true` to skip them.
+
+`tests/manual/web_crawl.py` logs in the same way.
 
 ### Starting the Web Server
 
@@ -44,7 +62,7 @@ pytest -m web -v
 # Run all tests except web tests
 pytest -m "not web"
 
-# Run all tests (web tests will be skipped if kweb not running)
+# Run all tests (web tests are skipped if kweb is not running)
 pytest
 ```
 
@@ -188,12 +206,16 @@ kospex sync-directory /path/to/your/repo
    - Check server performance
    - Verify database isn't locked
 
-3. **"Unexpected status codes"**
+3. **"kweb is running ... but the login failed"**
+   - Set `KOSPEX_WEB_PASSPHRASE` to the running server's passphrase (see "Logging in")
+   - `429` means another login was being checked at the same time
+
+4. **"Unexpected status codes"**
    - Some endpoints return 404 when no data exists (this is expected)
    - Check that test parameters match your database content
    - Review server logs for errors
 
-4. **"Tests failing in CI"**
+5. **"Tests failing in CI"**
    - Web tests should be skipped in CI
    - Verify `CI=true` environment variable is set
    - Check GitHub Actions workflow configuration
