@@ -28,7 +28,7 @@ database and start actions, and those need basic access control in front of them
 ## Anti-goals
 
 - A login that can be passed by a route nobody listed.
-- A secret written to disk or to a log file without the user asking for it.
+- A generated secret written to disk or to a log file.
 
 ## Approaches
 
@@ -54,12 +54,38 @@ Each is read from the environment, then from `$KOSPEX_HOME/kospex.auth.env`.
 
 - The auth file uses the same format and parser as `kospex.env` (`read_env_file`).
 - Its values are **never** put into `os.environ`.
-- kospex never creates or writes it.
+- kospex creates it with a commented example (below) and never writes to it again.
 - If it exists and group or others have any access, kweb refuses to start and says to run
   `chmod 600`. `600` and `400` are both fine. The check is skipped on Windows.
 - An empty value counts as unset.
 - A configured passphrase under 8 characters, or API token under 32, stops startup with
   an error. *(my call)*
+
+### Creating the file
+
+`KospexUtils.init()` creates it when it is missing, in the same runs that create
+directories. This covers existing installs as well as a fresh `KOSPEX_HOME`, unlike the
+default `kospex.env`, which is only written for a new home. *(my call)*
+
+- Created with mode `600` from the start (`os.open` with `O_CREAT | O_EXCL`), not created
+  and then changed.
+- An existing file is never overwritten or re-permissioned.
+- Every line is a comment, so a new file changes nothing: kweb still generates a
+  passphrase.
+- If it cannot be created, warn and carry on.
+
+```
+# kospex authentication settings. Keep this file private (chmod 600).
+# Values are plain text: do not reuse a password from somewhere else.
+#
+# Passphrase for the kweb login, at least 8 characters.
+# If unset, kweb prints a new one each time it starts.
+# KOSPEX_WEB_PASSPHRASE=
+#
+# Bearer token for kweb /api/ requests, at least 32 characters. Generate one with:
+#   python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+# KOSPEX_API_TOKEN=
+```
 
 `kospex.env` is already loaded into the environment, so a value there would be honoured as
 an environment variable. The docs point users to the auth file instead.
@@ -145,7 +171,7 @@ Unit tests:
 - Login success and failure, logout, expiry, a made-up cookie.
 - Bearer: right, wrong, unconfigured, and refused outside `/api/`.
 - `Origin`: missing, wrong port, `null`, correct.
-- Auth file: precedence, permissions, short values, values not in `os.environ`.
+- Auth file: created once with mode `600`, never overwritten, all comments, precedence, permissions, short values, values not in `os.environ`.
 
 Existing tests and tools that call kweb must log in:
 - `tests/test_web_endpoints.py` and `tests/manual/web_crawl.py` read
