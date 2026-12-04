@@ -91,13 +91,16 @@ def test_legacy_row_missing_versions_behind_key_entirely():
 import pytest  # noqa: E402
 
 
-@pytest.fixture(scope="module")
-def client():
+@pytest.fixture
+def client(kweb_cookie):
     pytest.skip("package check routes are disabled in kweb2.py pending a refactor")
     pytest.importorskip("httpx", reason="httpx required for FastAPI TestClient")
     from fastapi.testclient import TestClient
 
-    return TestClient(kweb2.app, base_url="http://localhost")
+    # Logged in, with the Origin a browser sends on a same-origin POST.
+    return TestClient(kweb2.app, base_url="http://localhost:8000",
+                      headers={**kweb_cookie, "origin": "http://localhost:8000"},
+                      follow_redirects=False)
 
 
 def test_upload_endpoint_does_not_500_on_unresolved_dependency(client, monkeypatch):

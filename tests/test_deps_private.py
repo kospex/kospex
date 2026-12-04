@@ -673,21 +673,23 @@ class TestNoCheckDatePanel:
 
 
 class TestSupplyChainPage:
-    def test_a_private_package_is_not_looked_up(self, sent, configured):
+    def test_a_private_package_is_not_looked_up(self, sent, configured, kweb_cookie):
         from fastapi.testclient import TestClient
         import kweb2
-        response = TestClient(kweb2.app, base_url="http://localhost").get(
+        response = TestClient(kweb2.app, base_url="http://localhost:8000", headers=kweb_cookie,
+                              follow_redirects=False).get(
             "/supply-chain/", params={"package": "go:github.com/acme/lib:v1.2.0"})
 
         assert response.status_code == 200
         assert "is private" in response.text
         assert _leaks(sent) == []
 
-    def test_a_bad_setting_is_shown_not_a_server_error(self, sent, monkeypatch):
+    def test_a_bad_setting_is_shown_not_a_server_error(self, sent, monkeypatch, kweb_cookie):
         from fastapi.testclient import TestClient
         import kweb2
         monkeypatch.setenv("KOSPEX_DEPS_PRIVATE", "npm:@acme")
-        response = TestClient(kweb2.app, base_url="http://localhost").get(
+        response = TestClient(kweb2.app, base_url="http://localhost:8000", headers=kweb_cookie,
+                              follow_redirects=False).get(
             "/supply-chain/", params={"package": "go:github.com/pkg/errors:v0.9.1"})
 
         assert response.status_code == 200
