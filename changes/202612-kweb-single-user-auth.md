@@ -98,7 +98,11 @@ Starting Kospex web server on 127.0.0.1:8000
 ## Login and logout
 
 - `GET /login`: one passphrase field, styled like the rest of kweb.
-- `POST /login`: compare with `hmac.compare_digest`. Success redirects to `/`. Failure
+- The passphrase is stored as **plain text**, in the environment or the auth file, and
+  held in memory. No hash or HMAC is stored. The API token is the same.
+- `POST /login`: compare with `hmac.compare_digest`, which despite its name computes no
+  digest: it is a constant-time equality check. Pass it UTF-8 bytes, because with `str`
+  arguments it raises `TypeError` on non-ASCII text. Success redirects to `/`. Failure
   shows the form again with `401` after a one second delay that does not block other
   requests.
 - Success always goes to `/`. There is no "return to" parameter, which avoids an open
