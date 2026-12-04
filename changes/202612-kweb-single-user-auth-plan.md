@@ -19,6 +19,7 @@
 - Session token: `secrets.token_urlsafe(32)`. Cookie `kospex_session_<port>` (port from the `Host` header, else 80 or 443), `HttpOnly`, `SameSite=Strict`, `Path=/`, not `Secure`. Expires 8 hours after login, not extended.
 - Comparisons: `hmac.compare_digest` on UTF-8 bytes.
 - Public: `/login`, `/health`, `/static/…` only. Bearer works on `/api/` only.
+- Embedding applications opt out with `kweb2.use_external_auth()`, in code only: no environment variable or file setting, and never by detecting a mount. Spec section "Embedding applications".
 - Route handlers are plain `def` (`tests/test_kweb_threadpool.py` enforces it).
 - No mention of any other product, customer or private repository in code, docs or commits.
 
@@ -127,6 +128,8 @@ class AuthState:                              # fields: settings: AuthSettings, 
 def get_state() -> AuthState                  # lazily builds from resolve_settings(config.auth_file, os.environ)
 def set_state(state: AuthState | None) -> None
 class AuthMiddleware: ...                     # pure ASGI: __init__(self, app)
+def use_external_auth() -> None               # host app owns access; kweb2 imports and re-exports it
+def external_auth() -> bool
 # tests/asgi_helpers.py
 def call(app, method, path, headers: dict | None = None, body: bytes = b"") -> tuple[int, Headers, bytes]
 # tests/conftest.py fixtures
@@ -168,12 +171,21 @@ def test_bearer_post_needs_no_origin                  # POST /api/health with be
 def test_bad_host_is_rejected_before_auth             # Host evil.example.com -> 400
 def test_nothing_secret_is_logged(caplog)             # passphrase and token absent after login attempts
 def test_pages_show_a_logout_button
+def test_external_auth_opens_routes                   # /help/ 200 and /api/health 200 with no credentials
+def test_external_auth_skips_origin_check             # POST /api/health with no Origin -> 405
+def test_external_auth_has_no_login_or_logout         # GET/POST /login and POST /logout -> 404
+def test_external_auth_reads_and_generates_nothing(capsys)   # run lifespan; resolve_settings patched to raise
+def test_external_auth_hides_the_logout_button
+def test_external_auth_keeps_the_host_check           # Host evil.example.com -> 400
+def test_header_renders_in_a_replaced_template_env    # a Jinja env without kweb's globals renders _header.html
+def test_mounting_alone_does_not_disable_auth         # kweb2.app mounted in a bare app still refuses
 ```
 
 - [ ] **Step 2:** Run `tests/test_web_auth.py` — FAIL.
 
 - [ ] **Step 3: Implement the classes and middleware** in `web_auth.py`.
   - Order for each `http` request: public path passes; unsafe method (`POST`/`PUT`/`PATCH`/`DELETE`) without a valid bearer on an `/api/` path must have `Origin` equal (case-insensitive) to `"{scheme}://{Host}"`, else `403` JSON; a valid session passes; on `/api/` a valid bearer passes, else `401` JSON `{"error": "unauthorized"}`; otherwise `303` to `/login`. The origin check applies to public paths too, so run it before the public pass.
+  - When `external_auth()` is true, every request passes straight through.
   - Scope type `lifespan` passes through. Any other non-`http` type is closed, not passed.
 
 - [ ] **Step 4: Wire into `kweb2.py`.**
@@ -182,7 +194,11 @@ def test_pages_show_a_logout_button
   - Routes: `login_page` (GET), `login` (POST, `passphrase: str = Form("")`; failure sleeps 1s and returns the form with `401`), `logout` (POST, `303` to `/login`, deletes the cookie). `time.sleep` in a plain `def` runs in the threadpool.
   - `login.html`: standalone page with the existing stylesheet, no nav, one `type="password"` field `name="passphrase"`, autofocus, and "Incorrect passphrase" on failure.
 
-- [ ] **Step 5: Header.** Add a `<form method="post" action="/logout">` button to `_header.html`, plus a small script wrapping `window.fetch`: if `response.redirected` and the final path is `/login`, call `location.assign("/login")`. This covers `d3.json` too; the templates use no jQuery AJAX.
+  - With `external_auth()`: `lifespan` does not call `get_state()`, and the three routes raise `404`.
+  - Register `builtin_auth` (returns `not external_auth()`) as a global on `templates.env`.
+  - Tests restore the flag with `monkeypatch`.
+
+- [ ] **Step 5: Header.** Wrap the button and script in `{% if builtin_auth is defined and builtin_auth() %}`, because a host app may replace the template environment. Add a `<form method="post" action="/logout">` button to `_header.html`, plus a small script wrapping `window.fetch`: if `response.redirected` and the final path is `/login`, call `location.assign("/login")`. This covers `d3.json` too; the templates use no jQuery AJAX.
 
 - [ ] **Step 6:** `PYTHONPATH=$PWD/src pytest -rs`. Fix existing tests that reach routes through the app (at least `test_kweb_trusted_host.py`, `test_deps_private.py`, `test_kweb_help.py`, `test_package_check_upload.py`) by using the two fixtures. Do not weaken an assertion or bypass the middleware. Expected: no failures, skip count no higher than before.
 
@@ -246,6 +262,8 @@ def test_passphrase_comes_from_env_then_real_home_file
 ---
 
 ### Task 5: Documentation
+
+Also document `use_external_auth()` for embedding applications, naming no product, and say that auth-file values containing `${` or ` #` must be in single quotes.
 
 **Files:**
 - Create: `docs/kweb/authentication.md`

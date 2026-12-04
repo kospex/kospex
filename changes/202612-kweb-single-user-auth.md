@@ -110,7 +110,8 @@ Starting Kospex web server on 127.0.0.1:8000
   and then removes from its own environment.
 - Started any other way (`uvicorn kweb2:app`), the app generates and prints one at startup.
   It is never left without a passphrase.
-- There is no setting that turns authentication off. *(my call)*
+- No environment variable or file setting turns authentication off. *(my call)* Only code
+  can, for an embedding application (below).
 
 ## Sessions
 
@@ -171,9 +172,28 @@ same site.
 
 Rule for future work: anything that changes data or starts an action is never a `GET`.
 
+## Embedding applications
+
+An application can mount `kweb2.app` inside its own and authenticate in front of it. A
+mounted app still runs its own middleware, so without an opt-out its users would have to
+log in twice.
+
+`kweb2.use_external_auth()` hands access control to the host application:
+
+- kweb's authentication and `Origin` checks pass every request through.
+- `/login` and `/logout` return `404`, and the header shows no logout button.
+- No passphrase is generated and the auth file is not read.
+- The Host header check stays on.
+- It is a function call only. kweb never decides this by detecting that it is mounted,
+  which would silently leave anyone who mounts it unprotected.
+
+The host application is then responsible for authentication and for protecting writes.
+
 ## Testing
 
 Unit tests:
+- External auth: routes open, `/login` and `/logout` `404`, nothing read or generated,
+  Host check still on.
 - Walk `app.routes` and assert that every route except the public list refuses a request
   with no credentials.
 - Login success and failure, logout, expiry, a made-up cookie.
