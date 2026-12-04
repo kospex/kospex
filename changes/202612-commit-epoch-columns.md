@@ -87,6 +87,24 @@ Limits: one query shape, covered by the index, one machine, warm cache. Queries
 that aggregate all of a repo's commits and test the cutoff inside `SUM(CASE ...)`
 will not read less with an index. `author_epoch` was not measured.
 
+### Single-column or composite indexes
+
+Same query, run later (so a slightly different cutoff). SQLite generally uses one
+index per table in a query, so single-column indexes do not combine.
+
+| Indexes | Size | All repos | Largest repo |
+|---|---|---|---|
+| Three single: epoch, repo, email | 132 MB | 215 ms | 35 ms |
+| Epoch only | 20 MB | 1313 ms | 374 ms |
+| `(_repo_id, committer_epoch, author_email)` | 108 MB | 38 ms | 1.5 ms |
+| `(committer_epoch, _repo_id, author_email)` | 108 MB | 39 ms | 363 ms |
+| Repo first, no `ANALYZE` statistics | 108 MB | 88 ms | 1.4 ms |
+| Epoch first, no `ANALYZE` statistics | 108 MB | 39 ms | 341 ms |
+
+One composite index with the repo first serves both scopes. Its 38 ms across all
+repos relies on skip-scan, which needs `ANALYZE` statistics. kospex never runs
+`ANALYZE`, so expect 88 ms unless that changes.
+
 ## Why both columns
 
 Group 4 and `repo_author_emails` use author time for "active" and group 1 uses
