@@ -52,7 +52,10 @@ For the cookie, a random token held in server memory was chosen over Starlette's
 
 Each is read from the environment, then from `$KOSPEX_HOME/kospex.auth.env`.
 
-- The auth file uses the same format and parser as `kospex.env` (`read_env_file`).
+- The auth file uses the same format and parser as `kospex.env` (`read_env_file`), but
+  with `${VAR}` substitution off (`interpolate=False`), so a secret is read exactly as
+  written. `kospex.env` keeps substitution. The docs advise single quotes: unquoted, a
+  space followed by `#` starts a comment, and double quotes treat backslashes as escapes.
 - Its values are **never** put into `os.environ`.
 - kospex creates it with a commented example (below) and never writes to it again.
 - If it exists and group or others have any access, kweb refuses to start and says to run
@@ -107,7 +110,12 @@ Starting Kospex web server on 127.0.0.1:8000
 - **`--debug` / reload:** the passphrase is generated once in the parent process and handed
   to the reload child, so code edits do not change it. This applies to `kweb` and
   `run_fastapi.py`. The hand-over uses a private environment variable which the child reads
-  and then removes from its own environment.
+  and then removes from its own environment. A handed-over value shorter than 8 characters
+  is ignored, and the child generates and prints its own.
+- Removing the variable changes only the child's `os.environ`. The child's initial process
+  environment, as the OS recorded it at exec, still holds the generated passphrase, so the
+  same user (or root) can read it, for example with `ps eww` or `/proc/<pid>/environ`.
+  Other users cannot. Setting `KOSPEX_WEB_PASSPHRASE` avoids the hand-over entirely.
 - Started any other way (`uvicorn kweb2:app`), the app generates and prints one at startup.
   It is never left without a passphrase.
 - No environment variable or file setting turns authentication off. *(my call)* Only code
@@ -166,9 +174,10 @@ One middleware in front of everything, denying by default.
 
 ### Write protection
 
-For `POST`, `PUT`, `PATCH` and `DELETE` that do not carry a valid bearer token, the
-`Origin` header must be present and match the request's own scheme and `Host`. Otherwise
-`403`. This includes `/login` and `/logout`.
+For every method except `GET`, `HEAD` and `OPTIONS` (so `POST`, `PUT`, `PATCH`, `DELETE`
+and any other), a request that does not carry a valid bearer token to `/api/` must send an
+`Origin` header that matches the request's own scheme and `Host`. Otherwise `403`. This
+includes `/login` and `/logout`.
 
 `SameSite=Strict` alone is not enough: other apps on other `localhost` ports count as the
 same site.

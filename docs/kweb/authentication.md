@@ -38,10 +38,12 @@ Restart kweb after changing either one.
 - A value in the environment wins over the file. An empty value counts as unset, and
   spaces at either end are ignored. A value in [`kospex.env`](../configuration) counts
   as the environment, but keep these two in the auth file.
-- If a value contains a space followed by `#`, put it in single quotes. Otherwise
-  the rest is dropped as a comment.
-- Don't use `${` in a value in the file. `${NAME}` is replaced by that environment
-  variable, even inside single quotes.
+- Put a value in single quotes if it contains anything other than letters, digits
+  and `-_.`: `KOSPEX_WEB_PASSPHRASE='my phrase #1'`. Without quotes, a space followed
+  by `#` starts a comment and the rest is dropped. In double quotes, a backslash
+  starts an escape such as `\n`. In single quotes, only `\\` and `\'` are escapes.
+- The auth file is read as written: `${NAME}` in a value stays as those characters
+  and is not replaced by an environment variable.
 - Values are stored as plain text. Don't reuse a password from somewhere else.
 - The file must be readable only by you. If group or others have any access, kweb
   refuses to start: run `chmod 600 ~/kospex/kospex.auth.env`. This check is skipped
@@ -114,6 +116,9 @@ kweb safe to expose to a network or the internet**.
 
 - kweb serves plain HTTP, so the passphrase, session cookie and API token are not
   encrypted on the way.
+- Browsers send the session cookie to any other web server on the same hostname,
+  whatever its port. Another local web app you open on `localhost` receives your kweb
+  session cookie.
 - There are no users, roles or token scopes.
 - It does not protect the files: anyone who can read your kospex home can read the
   database and the auth file.

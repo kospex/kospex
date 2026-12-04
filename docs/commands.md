@@ -28,6 +28,8 @@ kweb
 
 Point your browser to [http://127.0.0.1:8000](http://127.0.0.1:8000)
 
+kweb asks for a passphrase before it shows anything; see [Web UI authentication](kweb/authentication).
+
 ## krunner
 
 Run commands on all repos in a directory (usually the KOSPEX_CODE directory.)

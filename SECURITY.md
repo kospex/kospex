@@ -37,8 +37,9 @@ In scope:
 
 Out of scope:
 
-- The absence of authentication or TLS on the web interface — these are documented
-  limitations (see [Known Limitations](#known-limitations))
+- The absence of TLS on the web interface, and the limits of its single-user login
+  (no users, roles or token scopes) — these are documented limitations (see
+  [Known Limitations](#known-limitations))
 - Issues that require the web interface to be exposed on a routable network interface. It's designed to solo use on loopback!
 
 ### What to Include
@@ -70,13 +71,19 @@ Kospex employs multiple layers of automated security testing:
 
 - **Network Binding**: Web interface runs on loopback interface (127.0.0.1) by default
 - **No SSL/TLS**: Kospex Beta does not implement SSL/TLS (loopback-only operation)
+- **Login**: kweb asks for a single passphrase before showing anything except the login
+  page, `/health` and `/static/` files. If none is
+  configured it generates one at each start and prints it on the console. `/api/` also
+  accepts a bearer token (`KOSPEX_API_TOKEN`) when one is configured. Both are read from
+  the environment or `~/kospex/kospex.auth.env`, which kweb refuses to start with if group or
+  others can access it (not checked on Windows). See [Web UI authentication](https://docs.kospex.io/kweb/authentication)
 
 > ⚠️ **Warning: the web interface can listen on routable interfaces.** The `--host`
 > option binds to any address you give it, and when kweb detects it is running inside a
 > Docker container it binds to all interfaces (`0.0.0.0`) automatically. The web
-> interface has **no authentication**, so anyone who can reach that port can read
-> everything in your kospex database. **Never expose it to a network** without a reverse
-> proxy that adds TLS and authentication in front of it, and when running in Docker,
+> interface asks for a passphrase, but it serves **plain HTTP**: the passphrase, session
+> cookie and API token cross the network unencrypted, and the login is meant to stop
+> casual use, not an attacker. **Never expose it to a network.** When running in Docker,
 > publish the port to loopback only (e.g. `-p 127.0.0.1:8000:8000`).
 
 ### Data Security
@@ -131,7 +138,10 @@ Kospex employs multiple layers of automated security testing:
   are checked or constrained before they reach queries, file paths or templates
 - **SQL Injection**: Uses parameterized queries and SQLite-utils for database operations
 - **Cross-Site Scripting (XSS)**: Jinja2 templates with automatic escaping enabled.
-- **Authentication**: Kospex does not have authentication, the web UI runs on loopback. 
+- **Authentication**: a single-user passphrase login with an in-memory session cookie,
+  and an optional bearer token for `/api/`. Requests other than `GET`, `HEAD` and
+  `OPTIONS` must send a matching `Origin` header unless they carry the bearer token.
+  It is for local use on loopback only.
 
 ## Deployment Security Recommendations
 
@@ -156,7 +166,8 @@ Kospex employs multiple layers of automated security testing:
 
 - **Reverse Proxy**: Use nginx/Apache with SSL/TLS termination
 
-- **Authentication**: Implement proper authentication and authorization
+- **Authentication**: kweb's passphrase login is single-user and sent over plain HTTP;
+  it is not a substitute for proper authentication and authorization
 
 - **Network Security**: Configure firewalls and network access controls
 
@@ -168,14 +179,20 @@ Kospex employs multiple layers of automated security testing:
 
 ### Current Security Limitations
 
-- **No Authentication**: Web interface has no built-in authentication mechanism, relying on 127.0.0.1 connection only
-- **No SSL/TLS**: Direct HTTPS support not implemented
-- **File System Security**: Relies on operating system file permissions
-- **Session Management**: The application does not use sessions currently.
+- **Single-user login only**: The web interface has one passphrase and an optional API
+  token. There are no users, roles or token scopes. It is for local use and is not
+  designed to be exposed to a network
+- **No SSL/TLS**: Direct HTTPS support not implemented, so the passphrase, session cookie
+  and API token are sent in plain text
+- **Session cookie shared across ports**: Browsers send kweb's session cookie to any
+  other web server on the same hostname, whatever its port
+- **File System Security**: Relies on operating system file permissions. The passphrase
+  and API token are stored as plain text in the auth file or the environment
+- **Session Management**: Sessions are held in memory and last 8 hours from login
 
 ### Future Security Enhancements
 
-- [ ] Web interface authentication system
+- [x] Web interface authentication (single-user passphrase and API token)
 - [ ] SSL/TLS support for deployments
 - [ ] Enhanced audit logging
 - [ ] Role-based access controls
@@ -225,4 +242,4 @@ Kospex employs multiple layers of automated security testing:
 
 ---
 
-*This security policy is updated regularly. Last updated: 2026-10-26
+*This security policy is updated regularly. Last updated: 2026-12-05

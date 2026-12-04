@@ -324,7 +324,7 @@ invisible unless you look at the skip reasons (`pytest -rs`).
 see "kweb authentication" below.
 
 ```bash
-curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8000/   # expect 200
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8000/health   # expect 200 (public; / needs a login)
 kweb    # if not running (or: python run_fastapi.py)
 ```
 
