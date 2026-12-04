@@ -24,6 +24,11 @@ if TYPE_CHECKING:
     from kospex.private_packages import PrivatePackages
 
 
+# kweb's secrets, in KOSPEX_HOME. Read by kospex.web_auth, never loaded into
+# the environment.
+AUTH_FILE_NAME = "kospex.auth.env"
+
+
 def read_env_file(path) -> Dict[str, str]:
     """Read a kospex.env file into {KEY: value}.
 
@@ -61,6 +66,7 @@ class HabitatConfig:
         duckdb_path: Path to DuckDB database file
         logs_dir: Path to logs directory
         config_file: Path to kospex.env config file
+        auth_file: Path to kospex.auth.env (kweb secrets)
         krunner_dir: Path to krunner directory
     """
 
@@ -356,6 +362,14 @@ class HabitatConfig:
         Override: Set KOSPEX_CONFIG environment variable.
         """
         return self._get_config_file_path()
+
+    @property
+    def auth_file(self) -> Path:
+        """Path to kospex.auth.env, which holds kweb's authentication secrets.
+
+        Always KOSPEX_HOME/kospex.auth.env.
+        """
+        return self.home / AUTH_FILE_NAME
 
     @property
     def krunner_dir(self) -> Path:
