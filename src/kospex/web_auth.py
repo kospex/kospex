@@ -330,13 +330,14 @@ def is_public(path: str) -> bool:
     return path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES)
 
 
-async def _send_json(send, status: int, body: dict) -> None:
+async def _send_json(send, status: int, body: dict, extra_headers=()) -> None:
     content = json.dumps(body).encode()
     await send({
         "type": "http.response.start",
         "status": status,
         "headers": [(b"content-type", b"application/json"),
-                    (b"content-length", str(len(content)).encode())],
+                    (b"content-length", str(len(content)).encode()),
+                    *extra_headers],
     })
     await send({"type": "http.response.body", "body": content})
 
@@ -399,6 +400,7 @@ class AuthMiddleware:
             await self.app(scope, receive, send)
             return
         if api:
-            await _send_json(send, 401, {"error": "unauthorized"})
+            await _send_json(send, 401, {"error": "unauthorized"},
+                             [(b"www-authenticate", b"Bearer")])
         else:
             await _redirect(send, scope.get("root_path", "") + "/login")

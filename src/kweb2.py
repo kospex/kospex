@@ -4,6 +4,7 @@
 import csv
 import os
 import sys
+import threading
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -553,20 +554,33 @@ def login_page(request: Request):
     return templates.TemplateResponse(request, "login.html", {"failed": False})
 
 
+# One login check at a time, process-wide, held through a failure's delay, so
+# parallel requests cannot multiply the guess rate (CWE-307).
+LOGIN_LOCK = threading.Lock()
+
+
 @app.post("/login", response_class=HTMLResponse, include_in_schema=False)
 def login(request: Request, passphrase: str = Form("")):
     """Start a session. Always lands on the home page: there is no "return to"
     parameter, so nothing can be made into an open redirect (CWE-601).
 
     A wrong passphrase waits a second before answering. A plain def runs in the
-    threadpool, so the wait holds up no other request.
+    threadpool, so the wait holds up no other request. While one attempt is
+    being checked or delayed, another gets 429 unchecked: it never waits for
+    the lock, which would tie up the threadpool.
     """
     _require_builtin_auth()
     state = get_state()
-    if not state.check_passphrase(passphrase):
-        time.sleep(1)
+    if not LOGIN_LOCK.acquire(blocking=False):
         return templates.TemplateResponse(
-            request, "login.html", {"failed": True}, status_code=401)
+            request, "login.html", {"busy": True}, status_code=429)
+    try:
+        if not state.check_passphrase(passphrase):
+            time.sleep(1)
+            return templates.TemplateResponse(
+                request, "login.html", {"failed": True}, status_code=401)
+    finally:
+        LOGIN_LOCK.release()
     response = RedirectResponse(request.scope.get("root_path", "") + "/", status_code=303)
     # Not Secure: kweb is served over plain HTTP.
     response.set_cookie(

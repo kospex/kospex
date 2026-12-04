@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import re
+import threading
 from http.cookies import SimpleCookie
 from pathlib import Path
 from urllib.parse import urlencode
@@ -81,6 +82,19 @@ def _all_routes(routes, prefix=""):
             yield prefix + route.path, route
 
 
+def _assert_needs_login(method, path, headers=None):
+    """No credentials: 401 JSON on /api/, otherwise 303 to /login."""
+    status, response_headers, body = call(kweb2.app, method, path, headers)
+    if path.startswith("/api/"):
+        assert status == 401, (method, path)
+        assert response_headers["content-type"] == "application/json"
+        assert response_headers["www-authenticate"] == "Bearer"
+        assert json.loads(body) == {"error": "unauthorized"}
+    else:
+        assert status == 303, (method, path)
+        assert response_headers["location"] == "/login"
+
+
 def test_every_route_refuses_without_credentials(kweb_auth):
     checked = set()
     for route_path, route in _all_routes(kweb2.app.routes):
@@ -91,19 +105,21 @@ def test_every_route_refuses_without_credentials(kweb_auth):
             continue
         path = re.sub(r"\{[^}]+\}", "x", route_path)
         for method in sorted(route.methods - {"HEAD", "OPTIONS"}):
-            status, headers, body = call(kweb2.app, method, path)
-            if method != "GET":
-                assert status == 403, (method, path)
-            elif path.startswith("/api/"):
-                assert status == 401, path
-                assert headers["content-type"] == "application/json"
-                assert json.loads(body) == {"error": "unauthorized"}
+            if method == "GET":
+                _assert_needs_login(method, path)
             else:
-                assert status == 303, path
-                assert headers["location"] == "/login"
+                assert call(kweb2.app, method, path)[0] == 403, (method, path)
+                # A matching Origin passes the write check, never the login.
+                _assert_needs_login(method, path, ORIGIN)
             checked.add(route_path)
     assert {"/docs", "/openapi.json", "/logout", "/api/health"} <= checked
     assert len(checked) >= 60
+
+
+@pytest.mark.parametrize("path", ["/help/", "/repos/", "/api/health", "/api/repos/"])
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
+def test_a_matching_origin_alone_does_not_log_in(kweb_auth, method, path):
+    _assert_needs_login(method, path, ORIGIN)
 
 
 @pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE", "PROPFIND"])
@@ -232,6 +248,7 @@ def test_bad_bearer_is_401(kweb_auth, value):
     status, headers, body = call(kweb2.app, "GET", "/api/health", {"authorization": value})
     assert status == 401
     assert headers["content-type"] == "application/json"
+    assert headers["www-authenticate"] == "Bearer"
     assert json.loads(body) == {"error": "unauthorized"}
 
 
@@ -309,6 +326,63 @@ def test_login_without_a_passphrase_field_is_401(kweb_auth, no_sleep):
     assert "set-cookie" not in response_headers
     status, _, _ = call(kweb2.app, "POST", "/login", headers, b"other=x")
     assert status == 401
+
+
+def test_one_login_check_at_a_time(kweb_auth, monkeypatch):
+    """A guess made while another is being checked or delayed gets 429, and its
+    passphrase is not checked: parallel requests cannot multiply the guess rate
+    (CWE-307)."""
+    in_delay, finish_delay = threading.Event(), threading.Event()
+
+    def held_sleep(seconds):
+        in_delay.set()
+        assert finish_delay.wait(10)
+
+    monkeypatch.setattr("time.sleep", held_sleep)
+    checks = []
+    real_check = web_auth.AuthState.check_passphrase
+
+    def counting_check(self, value):
+        checks.append(value)
+        return real_check(self, value)
+
+    monkeypatch.setattr(web_auth.AuthState, "check_passphrase", counting_check)
+    first = []
+    worker = threading.Thread(target=lambda: first.append(login("wrong-guess-1")))
+    worker.start()
+    try:
+        assert in_delay.wait(10)
+        status, headers, body = login(TEST_PASSPHRASE)
+        assert status == 429
+        assert "set-cookie" not in headers
+        assert b"Try again" in body
+        assert b'name="passphrase"' in body
+        assert checks == ["wrong-guess-1"]
+    finally:
+        finish_delay.set()
+        worker.join(10)
+    assert first[0][0] == 401
+    # Released: the next attempt is checked.
+    assert login(TEST_PASSPHRASE)[0] == 303
+    assert checks == ["wrong-guess-1", TEST_PASSPHRASE]
+
+
+def test_login_lock_is_released_when_the_check_raises(kweb_auth, monkeypatch):
+    def broken(self, value):
+        raise RuntimeError("check failed")
+
+    monkeypatch.setattr(web_auth.AuthState, "check_passphrase", broken)
+    with pytest.raises(RuntimeError):
+        login(TEST_PASSPHRASE)
+    monkeypatch.undo()
+    assert login(TEST_PASSPHRASE)[0] == 303
+
+
+def test_login_lock_is_released_after_success_and_failure(kweb_auth, no_sleep):
+    assert login(TEST_PASSPHRASE)[0] == 303
+    assert login("wrong")[0] == 401
+    assert login(TEST_PASSPHRASE)[0] == 303
+    assert not kweb2.LOGIN_LOCK.locked()
 
 
 def test_login_takes_only_a_form(kweb_auth, no_sleep):

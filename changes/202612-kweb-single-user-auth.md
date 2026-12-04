@@ -140,6 +140,9 @@ Starting Kospex web server on 127.0.0.1:8000
   arguments it raises `TypeError` on non-ASCII text. Success redirects to `/`. Failure
   shows the form again with `401` after a one second delay that does not block other
   requests.
+- Only one login is checked at a time, across the process: an attempt made while another is
+  being checked or delayed gets `429` with the form, without its passphrase being checked,
+  and never waits, so parallel requests cannot multiply the guess rate.
 - Success always goes to `/`. There is no "return to" parameter, which avoids an open
   redirect. *(my call)*
 - `POST /logout`, from a button in the shared header, shown on every page that has it.
