@@ -106,6 +106,10 @@ _PRISTINE_ENV["KOSPEX_DB"] = None
 # that imported first and set KOSPEX_HOME second opened the real DB.
 # Every test starts from a throwaway home instead, set now so that imports during
 # collection use it too.
+#
+# The user's own value is kept for web_login.py, which reads the passphrase of
+# a running kweb from their auth file.
+REAL_KOSPEX_HOME = os.environ.get("KOSPEX_HOME")
 _THROWAWAY_HOME = tempfile.mkdtemp(prefix="kospex-tests-home-")
 atexit.register(shutil.rmtree, _THROWAWAY_HOME, ignore_errors=True)
 _PRISTINE_ENV["KOSPEX_HOME"] = _THROWAWAY_HOME

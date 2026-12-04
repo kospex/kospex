@@ -1,0 +1,99 @@
+"""Log in to a running kweb, for the checks that drive a live server:
+test_web_endpoints.py and manual/web_crawl.py.
+
+An unauthenticated page answers 303 to /login, and a client that follows it gets
+a 200. So the session here raises on any such redirect, and on any 401: neither
+may ever count as a page that works.
+"""
+import os
+import sys
+from pathlib import Path
+from typing import Optional
+from urllib.parse import urljoin, urlsplit
+
+import requests
+
+from kospex.habitat_config import AUTH_FILE_NAME
+from kospex.web_auth import (
+    COOKIE_PREFIX,
+    PASSPHRASE_VAR,
+    AuthConfigError,
+    load_auth_settings,
+)
+
+HOW_TO = (f"Set {PASSPHRASE_VAR} to the passphrase of the running kweb, "
+          f"in the environment or in {AUTH_FILE_NAME} in your kospex home.")
+TIMEOUT = 10  # seconds
+
+
+class LoginFailed(Exception):
+    """There is no usable session with the server."""
+
+
+def auth_file() -> Path:
+    """The auth file under the user's own kospex home.
+
+    Under pytest KOSPEX_HOME is a throwaway directory, so use the value
+    conftest.py captured before replacing it.
+    """
+    conftest = sys.modules.get("conftest")
+    if hasattr(conftest, "REAL_KOSPEX_HOME"):
+        home = conftest.REAL_KOSPEX_HOME
+    else:
+        home = os.environ.get("KOSPEX_HOME")
+    return Path(home or "~/kospex").expanduser() / AUTH_FILE_NAME
+
+
+def configured_passphrase() -> Optional[str]:
+    """KOSPEX_WEB_PASSPHRASE from the environment, then the auth file.
+
+    Raises:
+        LoginFailed: the auth file or a value in it is unusable.
+    """
+    try:
+        return load_auth_settings(auth_file(), os.environ).passphrase
+    except AuthConfigError as error:
+        raise LoginFailed(str(error)) from None
+
+
+def _is_login_url(url: str) -> bool:
+    return urlsplit(url).path.endswith("/login")
+
+
+def _refuse_lost_session(response, **kwargs):
+    location = response.headers.get("location")
+    to_login = response.is_redirect and _is_login_url(urljoin(response.url, location))
+    if to_login or response.status_code == 401:
+        raise LoginFailed(
+            f"Not logged in: {response.url} answered {response.status_code}")
+
+
+def logged_in_session(base_url: str, passphrase: Optional[str]) -> requests.Session:
+    """A requests session logged in to the kweb at `base_url`.
+
+    Raises:
+        LoginFailed: there is no passphrase, the login was not accepted, or,
+            later, a request through the session was not authenticated.
+    """
+    if not passphrase:
+        raise LoginFailed(f"No passphrase to log in with. {HOW_TO}")
+    base_url = base_url.rstrip("/")
+    session = requests.Session()
+    try:
+        response = session.post(
+            base_url + "/login",
+            data={"passphrase": passphrase},
+            headers={"Origin": base_url},
+            allow_redirects=False,
+            timeout=TIMEOUT,
+        )
+    except requests.exceptions.RequestException as error:
+        raise LoginFailed(f"Cannot log in to {base_url}: {error}") from None
+    # Only a redirect carrying the session cookie is a login. A 429 means
+    # another attempt was in progress.
+    cookie = response.headers.get("set-cookie", "")
+    if response.status_code != 303 or not cookie.startswith(COOKIE_PREFIX):
+        raise LoginFailed(
+            f"Login to {base_url} was refused with {response.status_code}. {HOW_TO}")
+    session.hooks["response"].append(_refuse_lost_session)
+    return session
