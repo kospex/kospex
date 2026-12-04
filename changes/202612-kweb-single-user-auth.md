@@ -1,0 +1,164 @@
+# kweb single-user authentication
+
+**Status:** design, not built.
+
+## Intent
+
+kweb has no login. It runs locally, but someone seeing it for the first time does not know
+that, and an unauthenticated web app looks careless. Later features will write to the
+database and start actions, and those need basic access control in front of them first.
+
+## Goals
+
+- Login is on by default, with no setup needed to try it.
+- One user: a passphrase, no username.
+- Programmatic access to `/api/` with a token.
+- New routes are protected without anyone remembering to do it.
+- A sound base for future write actions.
+
+## Non-goals
+
+- Users, roles, usernames, OAuth, token scopes.
+- Making kweb safe to expose on a network. It stays a local tool. This is plain HTTP.
+- Moving other tokens (GitHub, Snyk, Bitbucket) out of their current places.
+- The write actions themselves, such as running `krunner` through `kospex-agent`. Those get
+  their own design.
+- Data stored against a session. Add it when a feature needs it.
+
+## Anti-goals
+
+- A login that can be passed by a route nobody listed.
+- A secret written to disk or to a log file without the user asking for it.
+
+## Approaches
+
+| Approach | Trade-off |
+|---|---|
+| **Login page and session cookie (chosen)** | Most code. Gives a visible login screen and a real logout |
+| HTTP Basic | Very little code. Browser popup, unreliable logout, credentials sent automatically |
+| Startup link with `?token=` | Little code. No visible login screen, token lands in history and logs |
+
+For the cookie, a random token held in server memory was chosen over Starlette's
+`SessionMiddleware` (needs `itsdangerous`, last released April 2024), signing with `hmac`
+(our own signing and expiry code), and JWT or OAuth libraries (built for user accounts).
+**No new dependency.** `python-multipart`, needed for the login form, is already one.
+
+## Configuration
+
+| Setting | Purpose | If unset |
+|---|---|---|
+| `KOSPEX_WEB_PASSPHRASE` | Browser login | A new one each start: `secrets.token_urlsafe(16)` |
+| `KOSPEX_API_TOKEN` | Bearer access to `/api/` | Bearer access is off. None is generated |
+
+Each is read from the environment, then from `$KOSPEX_HOME/kospex.auth.env`.
+
+- The auth file uses the same format and parser as `kospex.env` (`read_env_file`).
+- Its values are **never** put into `os.environ`.
+- kospex never creates or writes it.
+- If it exists and group or others have any access, kweb refuses to start and says to run
+  `chmod 600`. `600` and `400` are both fine. The check is skipped on Windows.
+- An empty value counts as unset.
+- A configured passphrase under 8 characters, or API token under 32, stops startup with
+  an error. *(my call)*
+
+`kospex.env` is already loaded into the environment, so a value there would be honoured as
+an environment variable. The docs point users to the auth file instead.
+
+## Startup
+
+```
+$ kweb
+No passphrase configured. For this run only:
+    Xk3v9QpL2mNs8TfRz1aBcd
+Starting Kospex web server on 127.0.0.1:8000
+```
+
+- A generated passphrase goes to the console with `print`, never through the logger.
+- A configured passphrase or token is never printed.
+- **`--debug` / reload:** the passphrase is generated once in the parent process and handed
+  to the reload child, so code edits do not change it. This applies to `kweb` and
+  `run_fastapi.py`. The hand-over uses a private environment variable which the child reads
+  and then removes from its own environment.
+- Started any other way (`uvicorn kweb2:app`), the app generates and prints one at startup.
+  It is never left without a passphrase.
+- There is no setting that turns authentication off. *(my call)*
+
+## Sessions
+
+- At login: `secrets.token_urlsafe(32)`, kept in an in-memory dict with its expiry.
+- Cookie `kospex_session`: `HttpOnly`, `SameSite=Strict`, `Path=/`. Not `Secure`, because
+  kweb is served over HTTP. The name is specific because cookies are shared across ports
+  on `localhost`.
+- Expires 8 hours after login, not extended by use. *(my call)*
+- Logout removes the token server-side and clears the cookie.
+- Restarting kweb, including a debug reload, ends all sessions.
+- Expired entries are removed as new ones are added.
+- This assumes the single uvicorn process kweb runs today.
+
+## Login and logout
+
+- `GET /login`: one passphrase field, styled like the rest of kweb.
+- `POST /login`: compare with `hmac.compare_digest`. Success redirects to `/`. Failure
+  shows the form again with `401` after a one second delay that does not block other
+  requests.
+- Success always goes to `/`. There is no "return to" parameter, which avoids an open
+  redirect. *(my call)*
+- `POST /logout`, from a button in the shared header, shown on every page that has it.
+
+## Enforcement
+
+One middleware in front of everything, denying by default.
+
+| Request | Accepted | If it fails |
+|---|---|---|
+| `/login`, `/health`, `/static/…` | No auth | |
+| `/api/…` | Session cookie, or bearer token | `401` JSON, never a redirect |
+| Everything else, including `/docs` and `/openapi.json` | Session cookie | `303` to `/login` |
+
+- Bearer form: `Authorization: Bearer <token>`, compared with `hmac.compare_digest`. It
+  works on `/api/` only.
+- `/health` stays public because the web tests and crawler poll it and it returns only a
+  fixed status. `/api/health` is protected like the rest of `/api/`. *(my call)*
+- The existing Host header check must still run first, so it has to be the outer
+  middleware.
+
+### Write protection
+
+For `POST`, `PUT`, `PATCH` and `DELETE` that do not carry a valid bearer token, the
+`Origin` header must be present and match the request's own scheme and `Host`. Otherwise
+`403`. This includes `/login` and `/logout`.
+
+`SameSite=Strict` alone is not enough: other apps on other `localhost` ports count as the
+same site.
+
+Rule for future work: anything that changes data or starts an action is never a `GET`.
+
+## Testing
+
+Unit tests:
+- Walk `app.routes` and assert that every route except the public list refuses a request
+  with no credentials.
+- Login success and failure, logout, expiry, a made-up cookie.
+- Bearer: right, wrong, unconfigured, and refused outside `/api/`.
+- `Origin`: missing, wrong port, `null`, correct.
+- Auth file: precedence, permissions, short values, values not in `os.environ`.
+
+Existing tests and tools that call kweb must log in:
+- `tests/test_web_endpoints.py` and `tests/manual/web_crawl.py` read
+  `KOSPEX_WEB_PASSPHRASE`, falling back to the auth file, and log in once. If a server is
+  up but they cannot log in, the tests **fail** rather than skip.
+- Tests that use `TestClient` need a logged-in client.
+
+## Documentation
+
+- A user section in the docs site: passphrase, auth file, API token, what this does and
+  does not protect against.
+- `docs/configuration.md` and `CLAUDE.md`: the two settings and the auth file.
+- CHANGELOG under `## Unreleased`. This is a **breaking change**: scripts that call kweb
+  without credentials will stop working.
+
+## Left to the builder
+
+Module layout, the login page's markup, and how the front-end handles a session that
+expires while a page is making background requests (it should end up at the login page,
+not show a broken chart).
