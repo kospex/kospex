@@ -88,18 +88,45 @@ def _refuse_lost_session(response, **kwargs):
             f"Not logged in: {response.url} answered {response.status_code}")
 
 
+def _check_is_kweb(session: requests.Session, base_url: str) -> None:
+    """Raise LoginFailed unless GET /health answers as kweb does.
+
+    So the passphrase is never posted to whatever else is on that port.
+    """
+    try:
+        response = session.get(base_url + "/health", allow_redirects=False,
+                               timeout=TIMEOUT)
+        body = response.json() if response.status_code == 200 else None
+    except requests.exceptions.RequestException as error:
+        if not isinstance(error, requests.exceptions.JSONDecodeError):
+            raise LoginFailed(f"Cannot reach {base_url}: {error}") from None
+        body = None
+    except Exception as error:
+        raise LoginFailed(
+            f"Cannot reach {base_url}: {type(error).__name__}") from None
+    if not isinstance(body, dict) or body.get("service") != "kospex-web":
+        raise LoginFailed(
+            f"{base_url}/health does not report \"service\": \"kospex-web\", "
+            "so the passphrase was not sent. Is kweb running there?")
+
+
 def logged_in_session(base_url: str, passphrase: Optional[str]) -> requests.Session:
     """A requests session logged in to the kweb at `base_url`.
 
+    Before sending the passphrase, checks that GET /health reports
+    "service": "kospex-web".
+
     Raises:
-        LoginFailed: there is no passphrase, the login was not accepted, or,
-            later, a request through the session was not authenticated.
+        LoginFailed: there is no passphrase, the server is not kweb, the login
+            was not accepted, or, later, a request through the session was not
+            authenticated.
     """
     if not passphrase:
         raise LoginFailed(f"No passphrase to log in with. {HOW_TO}")
     passphrase = Secret(passphrase)
     base_url = base_url.rstrip("/")
     session = requests.Session()
+    _check_is_kweb(session, base_url)
     try:
         response = session.post(
             base_url + "/login",

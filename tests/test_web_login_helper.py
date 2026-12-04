@@ -17,25 +17,29 @@ from web_login import LoginFailed, configured_passphrase, logged_in_session
 
 BASE = "http://localhost:9999"
 COOKIE = "kospex_session_9999=abc; HttpOnly; Path=/"
+HEALTHY = (200, {"content-type": "application/json"},
+           b'{"status": "healthy", "service": "kospex-web"}')
 
 
 @pytest.fixture
 def server(monkeypatch):
-    """Fake transport. `routes` maps a path to (status, headers); `seen` records requests."""
+    """Fake transport. `routes` maps a path to (status, headers[, body]); `seen`
+    records requests."""
 
     class Fake:
-        routes = {"/login": (303, {"location": "/", "set-cookie": COOKIE})}
+        routes = {"/login": (303, {"location": "/", "set-cookie": COOKIE}),
+                  "/health": HEALTHY}
         seen = []
 
     def send(adapter, request, **kwargs):
         Fake.seen.append(request)
-        status, headers = Fake.routes.get(request.path_url, (200, {}))
+        status, headers, *body = Fake.routes.get(request.path_url, (200, {}))
         response = requests.Response()
         response.status_code = status
         response.headers.update(headers)
         response.url = request.url
         response.request = request
-        response._content = b""
+        response._content = body[0] if body else b""
         response._content_consumed = True
         return response
 
@@ -63,6 +67,22 @@ def test_rejected_passphrase_raises(server, status, headers):
         logged_in_session(BASE, "wrong-passphrase")
 
 
+@pytest.mark.parametrize("health", [
+    (404, {}),
+    (200, {}),  # no body
+    (200, {}, b"<html>not json</html>"),
+    (200, {}, b'{"status": "healthy", "service": "something-else"}'),
+    (200, {}, b'["kospex-web"]'),
+    (500, {}, b'{"status": "healthy", "service": "kospex-web"}'),
+    (303, {"location": "/login"}),
+])
+def test_passphrase_is_not_sent_unless_health_says_kospex_web(server, health):
+    server.routes["/health"] = health
+    with pytest.raises(LoginFailed, match="kospex-web"):
+        logged_in_session(BASE, "a-passphrase")
+    assert [request.method for request in server.seen] == ["GET"]
+
+
 def test_unreachable_server_raises_login_failed(monkeypatch):
     def send(adapter, request, **kwargs):
         raise requests.exceptions.ConnectionError("refused")
@@ -74,7 +94,9 @@ def test_unreachable_server_raises_login_failed(monkeypatch):
 
 def test_login_sends_origin(server):
     logged_in_session(BASE + "/", "a-passphrase")
-    (request,) = server.seen
+    health, request = server.seen
+    assert (health.method, health.url) == ("GET", BASE + "/health")
+    assert "a-passphrase" not in str(health.headers) + str(health.body)
     assert request.method == "POST"
     assert request.url == BASE + "/login"
     assert request.headers["Origin"] == BASE
@@ -179,7 +201,12 @@ def refusing_server():
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            self._answer(200)
+            body = b'{"status": "healthy", "service": "kospex-web"}'
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
 
         def do_POST(self):
             self.rfile.read(int(self.headers.get("content-length", 0)))
