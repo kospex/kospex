@@ -323,7 +323,7 @@ async def custom_http_exception_handler(request: Request, exc: StarletteHTTPExce
     return await http_exception_handler(request, exc)
 
 
-@app.get("/clear-cache")
+@app.post("/clear-cache")
 def clear_cache(request: Request):
     """
     Clear the cache the in-memory cache
