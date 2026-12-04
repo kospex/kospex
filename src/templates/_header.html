@@ -12,7 +12,37 @@
                 <a class="text-gray-300 hover:text-white transition-colors" href="/landscape/">Landscape</a>
                 <a class="text-gray-300 hover:text-white transition-colors" href="/metadata/">Metadata</a>
                 <a class="text-gray-300 hover:text-white transition-colors" href="/help/">Help</a>
+                {# builtin_auth is a kweb2 global: an embedding app's own template env may lack it #}
+                {% if builtin_auth is defined and builtin_auth() %}
+                <form method="post" action="/logout" class="inline">
+                    <button type="submit" class="text-gray-300 hover:text-white transition-colors">Log out</button>
+                </form>
+                {% endif %}
             </div>
         </div>
     </div>
 </nav>
+{% if builtin_auth is defined and builtin_auth() %}
+<script>
+// A background request made after the session ends is redirected to the login
+// page (or refused with 401 on /api/). Go there rather than draw a broken
+// chart. d3.json uses fetch, so this covers it too.
+(function () {
+    if (!window.fetch || window.fetch.kospexLoginAware) return;
+    var originalFetch = window.fetch;
+    var loginAwareFetch = function () {
+        return originalFetch.apply(this, arguments).then(function (response) {
+            var url = new URL(response.url, location.href);
+            var sameOrigin = url.origin === location.origin;
+            if (sameOrigin && ((response.redirected && url.pathname === "/login") ||
+                    (response.status === 401 && url.pathname.indexOf("/api/") === 0))) {
+                location.assign("/login");
+            }
+            return response;
+        });
+    };
+    loginAwareFetch.kospexLoginAware = true;
+    window.fetch = loginAwareFetch;
+})();
+</script>
+{% endif %}

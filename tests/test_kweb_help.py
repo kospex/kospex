@@ -103,12 +103,14 @@ class TestHelpIntegration:
     """Integration tests for help functionality using FastAPI TestClient."""
 
     @pytest.fixture
-    def client(self):
-        """Create FastAPI test client."""
+    def client(self, kweb_cookie):
+        """A logged-in FastAPI test client. Redirects are not followed, so a
+        request sent to the login page fails rather than passing as its 200."""
         pytest.importorskip("httpx", reason="httpx required for FastAPI TestClient")
         from fastapi.testclient import TestClient
         from kweb2 import app
-        return TestClient(app, base_url="http://localhost")
+        return TestClient(app, base_url="http://localhost:8000",
+                          headers=kweb_cookie, follow_redirects=False)
 
     def test_help_default_route(self, client):
         """Test default help route."""

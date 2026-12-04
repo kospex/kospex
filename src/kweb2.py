@@ -4,6 +4,8 @@
 import csv
 import os
 import sys
+import threading
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime
 from io import StringIO
@@ -11,7 +13,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote, urlencode
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.exception_handlers import (
     http_exception_handler,
     request_validation_exception_handler,
@@ -39,6 +41,16 @@ from kospex import developers_view, key_person_view
 from api_routes import router as api_router
 from kospex.db.migrator import warn_if_behind
 from kospex.osi_queue import get_outcome as get_osi_outcome
+from kospex.habitat_config import HabitatConfig
+from kospex.web_auth import (
+    AuthConfigError,
+    AuthMiddleware,
+    cookie_name,
+    external_auth,
+    get_state,
+    prepare_for_server,
+    use_external_auth,  # re-exported: an embedding app calls kweb2.use_external_auth()
+)
 import kospex.orphans as KospexOrphans
 import kospex.authorship as KospexAuthorship
 from kospex_core import Kospex
@@ -107,7 +119,12 @@ async def lifespan(app: FastAPI):
 
     Once per server boot, not per request: the KospexQuery call sites would
     otherwise re-run ~19 CREATE TABLE IF NOT EXISTS statements each time.
+
+    Also builds the auth state, which prints a generated passphrase if none is
+    configured. Outside the try: unusable auth settings stop the server.
     """
+    if not external_auth():
+        get_state()
     try:
         db = KospexSchema.connect_or_create_kospex_db()
         pending = warn_if_behind(db)
@@ -163,6 +180,9 @@ def allowed_hosts():
 # No CORS middleware: kweb's pages only call kweb, which is same-origin, and
 # without Access-Control-Allow-Origin browsers keep other sites from reading
 # its responses. Add it back only with explicit origins, never "*".
+# Login required for every route except /login, /health and /static/. Added
+# first so it runs inside the Host check below: the last one added is outermost.
+app.add_middleware(AuthMiddleware)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts())
 
 # Mount static files
@@ -172,6 +192,14 @@ app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 # Initialize Jinja2 templates
 templates_dir = Path(__file__).parent / "templates"
 templates = Jinja2Templates(directory=str(templates_dir))
+
+
+def builtin_auth():
+    """True when kweb's own login is in use: the header shows a logout button."""
+    return not external_auth()
+
+
+templates.env.globals["builtin_auth"] = builtin_auth
 
 # Initialize services
 help_service = HelpService()
@@ -515,6 +543,63 @@ def active_developers(request: Request, repo_id: str):
 def health_check():
     """Health check endpoint"""
     return {"status": "healthy", "service": "kospex-web"}
+
+
+def _require_builtin_auth():
+    """404 when an embedding application owns access control."""
+    if external_auth():
+        raise HTTPException(status_code=404, detail="Not Found")
+
+
+@app.get("/login", response_class=HTMLResponse, include_in_schema=False)
+def login_page(request: Request):
+    _require_builtin_auth()
+    return templates.TemplateResponse(request, "login.html", {"failed": False})
+
+
+# One login check at a time, process-wide, held through a failure's delay, so
+# parallel requests cannot multiply the guess rate (CWE-307).
+LOGIN_LOCK = threading.Lock()
+
+
+@app.post("/login", response_class=HTMLResponse, include_in_schema=False)
+def login(request: Request, passphrase: str = Form("")):
+    """Start a session. Always lands on the home page: there is no "return to"
+    parameter, so nothing can be made into an open redirect (CWE-601).
+
+    A wrong passphrase waits a second before answering. A plain def runs in the
+    threadpool, so the wait holds up no other request. While one attempt is
+    being checked or delayed, another gets 429 unchecked: it never waits for
+    the lock, which would tie up the threadpool.
+    """
+    _require_builtin_auth()
+    state = get_state()
+    if not LOGIN_LOCK.acquire(blocking=False):
+        return templates.TemplateResponse(
+            request, "login.html", {"busy": True}, status_code=429)
+    try:
+        if not state.check_passphrase(passphrase):
+            time.sleep(1)
+            return templates.TemplateResponse(
+                request, "login.html", {"failed": True}, status_code=401)
+    finally:
+        LOGIN_LOCK.release()
+    response = RedirectResponse(request.scope.get("root_path", "") + "/", status_code=303)
+    # Not Secure: kweb is served over plain HTTP.
+    response.set_cookie(
+        cookie_name(request.scope), state.sessions.create(),
+        path="/", httponly=True, samesite="strict", secure=False)
+    return response
+
+
+@app.post("/logout", include_in_schema=False)
+def logout(request: Request):
+    _require_builtin_auth()
+    name = cookie_name(request.scope)
+    get_state().sessions.remove(request.cookies.get(name))
+    response = RedirectResponse(request.scope.get("root_path", "") + "/login", status_code=303)
+    response.delete_cookie(name, path="/", httponly=True, samesite="strict")
+    return response
 
 
 @app.get("/generate-repo-id/")
@@ -2800,6 +2885,12 @@ def main():
     if in_docker and host == "127.0.0.1":
         host = "0.0.0.0"
         print("Running in Docker environment, binding to all interfaces")
+
+    # Here in the parent, so a generated passphrase survives a reload.
+    try:
+        prepare_for_server(HabitatConfig.get_instance().auth_file, os.environ)
+    except AuthConfigError as exc:
+        sys.exit(f"Error: {exc}")
 
     print(f"Starting Kospex web server on {host}:{port}")
     if reload:

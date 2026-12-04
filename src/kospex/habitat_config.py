@@ -24,7 +24,12 @@ if TYPE_CHECKING:
     from kospex.private_packages import PrivatePackages
 
 
-def read_env_file(path) -> Dict[str, str]:
+# kweb's secrets, in KOSPEX_HOME. Read by kospex.web_auth, never loaded into
+# the environment.
+AUTH_FILE_NAME = "kospex.auth.env"
+
+
+def read_env_file(path, interpolate: bool = True) -> Dict[str, str]:
     """Read a kospex.env file into {KEY: value}.
 
     The one parser for kospex.env: KospexUtils.load_config() uses it to load
@@ -32,9 +37,14 @@ def read_env_file(path) -> Dict[str, str]:
     the two cannot disagree about an `export ` prefix, an inline comment or
     quoting. It is python-dotenv's. A key with no `=` is skipped. `~` is not
     expanded here; the path properties expand it.
+
+    With `interpolate` (the default), `${VAR}` in a value is substituted from
+    the environment and earlier keys. The auth file passes False, so a secret
+    is read exactly as written.
     """
     from dotenv import dotenv_values
-    return {k: v for k, v in dotenv_values(path).items() if v is not None}
+    values = dotenv_values(path, interpolate=interpolate)
+    return {k: v for k, v in values.items() if v is not None}
 
 
 class HabitatConfig:
@@ -61,6 +71,7 @@ class HabitatConfig:
         duckdb_path: Path to DuckDB database file
         logs_dir: Path to logs directory
         config_file: Path to kospex.env config file
+        auth_file: Path to kospex.auth.env (kweb secrets)
         krunner_dir: Path to krunner directory
     """
 
@@ -356,6 +367,14 @@ class HabitatConfig:
         Override: Set KOSPEX_CONFIG environment variable.
         """
         return self._get_config_file_path()
+
+    @property
+    def auth_file(self) -> Path:
+        """Path to kospex.auth.env, which holds kweb's authentication secrets.
+
+        Always KOSPEX_HOME/kospex.auth.env.
+        """
+        return self.home / AUTH_FILE_NAME
 
     @property
     def krunner_dir(self) -> Path:

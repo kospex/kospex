@@ -104,13 +104,16 @@ def test_scope_context_no_breadcrumb_without_server(params, scope_type):
     assert ctx["scope_type"] == scope_type
 
 
-@pytest.fixture(scope="module")
-def client():
+@pytest.fixture
+def client(kweb_cookie):
+    """A logged-in client that does not follow redirects, so a request sent to
+    the login page fails rather than passing as its 200."""
     pytest.importorskip("httpx", reason="httpx required for FastAPI TestClient")
     from fastapi.testclient import TestClient
     from kweb2 import app
 
-    return TestClient(app, base_url="http://localhost")
+    return TestClient(app, base_url="http://localhost:8000",
+                      headers=kweb_cookie, follow_redirects=False)
 
 
 def test_repo_route_404_on_malformed_id(client):
