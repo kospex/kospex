@@ -41,11 +41,14 @@ from kospex import developers_view, key_person_view
 from api_routes import router as api_router
 from kospex.db.migrator import warn_if_behind
 from kospex.osi_queue import get_outcome as get_osi_outcome
+from kospex.habitat_config import HabitatConfig
 from kospex.web_auth import (
+    AuthConfigError,
     AuthMiddleware,
     cookie_name,
     external_auth,
     get_state,
+    prepare_for_server,
     use_external_auth,  # re-exported: an embedding app calls kweb2.use_external_auth()
 )
 import kospex.orphans as KospexOrphans
@@ -2882,6 +2885,12 @@ def main():
     if in_docker and host == "127.0.0.1":
         host = "0.0.0.0"
         print("Running in Docker environment, binding to all interfaces")
+
+    # Here in the parent, so a generated passphrase survives a reload.
+    try:
+        prepare_for_server(HabitatConfig.get_instance().auth_file, os.environ)
+    except AuthConfigError as exc:
+        sys.exit(f"Error: {exc}")
 
     print(f"Starting Kospex web server on {host}:{port}")
     if reload:

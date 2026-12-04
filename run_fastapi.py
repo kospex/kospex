@@ -27,6 +27,20 @@ def main():
     if in_docker and args.host == '127.0.0.1':
         args.host = '0.0.0.0'
     
+    # Imported here: they need the src path added above.
+    import kospex_utils as KospexUtils
+    from kospex.habitat_config import HabitatConfig
+    from kospex.web_auth import AuthConfigError, prepare_for_server
+
+    # As the app does on import: load kospex.env and create the auth file, so
+    # this parent sees the same settings and the file it points to exists.
+    KospexUtils.init(create_directories=True, setup_logging=False)
+    # Here in the parent, so a generated passphrase survives a reload.
+    try:
+        prepare_for_server(HabitatConfig.get_instance().auth_file, os.environ)
+    except AuthConfigError as exc:
+        sys.exit(f"Error: {exc}")
+
     uvicorn.run(
         "src.kweb2:app",
         host=args.host,
