@@ -1,6 +1,6 @@
 # kweb single-user authentication
 
-**Status:** design, not built.
+**Status:** design approved, not built.
 
 ## Intent
 
@@ -96,11 +96,14 @@ an environment variable. The docs point users to the auth file instead.
 $ kweb
 No passphrase configured. For this run only:
     Xk3v9QpL2mNs8TfRz1aBcd
+To set your own, edit /Users/you/kospex/kospex.auth.env
 Starting Kospex web server on 127.0.0.1:8000
 ```
 
 - A generated passphrase goes to the console with `print`, never through the logger.
 - A configured passphrase or token is never printed.
+- A generated passphrase is followed by the full path of the auth file, so an existing
+  user learns the file is there.
 - **`--debug` / reload:** the passphrase is generated once in the parent process and handed
   to the reload child, so code edits do not change it. This applies to `kweb` and
   `run_fastapi.py`. The hand-over uses a private environment variable which the child reads
