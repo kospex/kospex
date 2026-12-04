@@ -81,6 +81,39 @@ def test_export_prefix_and_quotes_are_parsed(auth_path):
         "quoted phrase", "t" * 32)
 
 
+@pytest.mark.parametrize("line,expected", [
+    (f"{PASSPHRASE}='pa${{HOME}}phrase'\n", "pa${HOME}phrase"),
+    (f"{PASSPHRASE}=pa${{HOME}}phrase\n", "pa${HOME}phrase"),
+    (f"{PASSPHRASE}=${{KOSPEX_TEST_UNSET_VAR}}abcdefgh\n", "${KOSPEX_TEST_UNSET_VAR}abcdefgh"),
+])
+def test_auth_file_values_are_not_interpolated(auth_path, monkeypatch, line, expected):
+    monkeypatch.setenv("HOME", "/should/not/appear")
+    monkeypatch.delenv("KOSPEX_TEST_UNSET_VAR", raising=False)
+    write_auth(auth_path, line)
+    assert web_auth.load_auth_settings(auth_path, {}).passphrase == expected
+
+
+def test_kospex_env_still_interpolates(tmp_path, monkeypatch):
+    from kospex.habitat_config import read_env_file
+    monkeypatch.setenv("KOSPEX_TEST_BASE", "/base")
+    path = tmp_path / "kospex.env"
+    path.write_text("KOSPEX_CODE=${KOSPEX_TEST_BASE}/code\n")
+    assert read_env_file(path) == {"KOSPEX_CODE": "/base/code"}
+    assert read_env_file(path, interpolate=False) == {
+        "KOSPEX_CODE": "${KOSPEX_TEST_BASE}/code"}
+
+
+@posix_only
+def test_chmod_hint_quotes_the_path(tmp_path):
+    directory = tmp_path / "my home"
+    directory.mkdir()
+    path = directory / "kospex.auth.env"
+    write_auth(path, f"{PASSPHRASE}=from-the-file\n", 0o644)
+    with pytest.raises(web_auth.AuthConfigError) as error:
+        web_auth.load_auth_settings(path, {})
+    assert f"Run: chmod 600 '{path}'" in str(error.value)
+
+
 def test_file_values_are_not_put_in_os_environ(auth_path, monkeypatch):
     monkeypatch.delenv(PASSPHRASE, raising=False)
     monkeypatch.delenv(TOKEN, raising=False)
@@ -171,6 +204,15 @@ def test_handover_is_used_silently_and_removed_from_environ(auth_path, capsys):
     assert web_auth.resolve_settings(auth_path, environ).passphrase == "handed-over-phrase"
     assert web_auth.HANDOVER_VAR not in environ
     assert capsys.readouterr() == ("", "")
+
+
+@pytest.mark.parametrize("handed_over", ["", "   ", "1234567"])
+def test_short_handover_is_ignored(auth_path, capsys, handed_over):
+    environ = {web_auth.HANDOVER_VAR: handed_over}
+    passphrase = web_auth.resolve_settings(auth_path, environ).passphrase
+    assert len(passphrase) == 22
+    assert web_auth.HANDOVER_VAR not in environ
+    assert capsys.readouterr().out.count(passphrase) == 1
 
 
 def test_configured_passphrase_beats_handover(auth_path, capsys):

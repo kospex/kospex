@@ -10,6 +10,7 @@ import hmac
 import json
 import os
 import secrets
+import shlex
 import stat
 import threading
 import time
@@ -91,8 +92,10 @@ def _read_auth_file(path: Path) -> dict:
             raise AuthConfigError(f"{path} is not a regular file")
         if os.name != "nt" and stat.S_IMODE(info.st_mode) & 0o077:
             raise AuthConfigError(
-                f"{path} is accessible to other users. Run: chmod 600 {path}")
-        return read_env_file(path)
+                f"{path} is accessible to other users. "
+                f"Run: chmod 600 {shlex.quote(str(path))}")
+        # No ${VAR} substitution: a secret is read exactly as written.
+        return read_env_file(path, interpolate=False)
     except OSError as error:
         raise AuthConfigError(f"Cannot read {path}: {error.strerror}") from None
     except UnicodeDecodeError:
@@ -141,9 +144,12 @@ def resolve_settings(path: Path, environ: MutableMapping) -> AuthSettings:
     """The settings the running app uses: the passphrase is never None.
 
     A configured passphrase wins, then one handed over by a parent process, and
-    otherwise one is generated and printed. HANDOVER_VAR is always removed.
+    otherwise one is generated and printed. HANDOVER_VAR is always removed, and
+    a handed-over value shorter than MIN_PASSPHRASE_LENGTH is ignored.
     """
-    handed_over = environ.pop(HANDOVER_VAR, None)
+    handed_over = (environ.pop(HANDOVER_VAR, None) or "").strip()
+    if len(handed_over) < MIN_PASSPHRASE_LENGTH:
+        handed_over = None
     settings = load_auth_settings(path, environ)
     if settings.passphrase:
         return settings

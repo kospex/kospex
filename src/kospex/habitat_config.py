@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 AUTH_FILE_NAME = "kospex.auth.env"
 
 
-def read_env_file(path) -> Dict[str, str]:
+def read_env_file(path, interpolate: bool = True) -> Dict[str, str]:
     """Read a kospex.env file into {KEY: value}.
 
     The one parser for kospex.env: KospexUtils.load_config() uses it to load
@@ -37,9 +37,14 @@ def read_env_file(path) -> Dict[str, str]:
     the two cannot disagree about an `export ` prefix, an inline comment or
     quoting. It is python-dotenv's. A key with no `=` is skipped. `~` is not
     expanded here; the path properties expand it.
+
+    With `interpolate` (the default), `${VAR}` in a value is substituted from
+    the environment and earlier keys. The auth file passes False, so a secret
+    is read exactly as written.
     """
     from dotenv import dotenv_values
-    return {k: v for k, v in dotenv_values(path).items() if v is not None}
+    values = dotenv_values(path, interpolate=interpolate)
+    return {k: v for k, v in values.items() if v is not None}
 
 
 class HabitatConfig:
