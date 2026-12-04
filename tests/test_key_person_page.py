@@ -3,6 +3,7 @@
 Design: changes/202612-key-person-page.md
 """
 import re
+from pathlib import Path
 
 import pytest
 from starlette.requests import Request
@@ -76,6 +77,27 @@ def test_active_bus_factor_with_no_recent_commits_is_a_dash(db, kweb):
     db.execute("DELETE FROM commits WHERE _repo_id = ?", [API])
     _commit(db, API, "old@example.com", 500, "only")
     assert _bus_factor(_html(kweb), "active") == "-"
+
+
+NOBODY = "No non-merge commits in this repository."
+
+
+@pytest.mark.parametrize("query", ["", "top=10"])
+def test_merge_only_repo_says_why_there_is_no_list(db, kweb, query):
+    db.execute("DELETE FROM commits WHERE _repo_id = ?", [API])
+    _commit(db, API, "merger@example.com", 5, "m1", parents=2)
+    assert NOBODY in _html(kweb, query)
+
+
+def test_a_repo_with_authors_has_no_merge_only_message(db, kweb):
+    assert NOBODY not in _html(kweb)
+
+
+def test_commit_history_link_is_named_as_the_page_is():
+    template = Path(__file__).parent.parent / "src/templates/commit_history.html"
+    source = template.read_text()
+    assert re.search(r'href="/key-person/\{\{ repo_id \}\}"[^>]*>Key Person</a>', source)
+    assert "Key Person Analysis" not in source
 
 
 def test_repo_page_links_to_key_person_after_tenure(db, kweb):
