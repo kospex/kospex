@@ -16,7 +16,7 @@
 - Settings: `KOSPEX_WEB_PASSPHRASE`, `KOSPEX_API_TOKEN`. Environment, then `$KOSPEX_HOME/kospex.auth.env`. Auth file values never enter `os.environ`.
 - Minimum lengths: passphrase 8, API token 32. Values are stripped; empty means unset.
 - Generated passphrase: `secrets.token_urlsafe(16)`. Printed with `print`, never logged. Configured secrets are never printed or logged.
-- Session token: `secrets.token_urlsafe(32)`. Cookie `kospex_session`, `HttpOnly`, `SameSite=Strict`, `Path=/`, not `Secure`. Expires 8 hours after login, not extended.
+- Session token: `secrets.token_urlsafe(32)`. Cookie `kospex_session_<port>` (port from the `Host` header, else 80 or 443), `HttpOnly`, `SameSite=Strict`, `Path=/`, not `Secure`. Expires 8 hours after login, not extended.
 - Comparisons: `hmac.compare_digest` on UTF-8 bytes.
 - Public: `/login`, `/health`, `/static/…` only. Bearer works on `/api/` only.
 - Route handlers are plain `def` (`tests/test_kweb_threadpool.py` enforces it).
@@ -113,7 +113,8 @@ Skip the permission tests on Windows, and the `0o000` case when running as root.
 - Consumes: Task 1.
 - Produces:
 ```python
-COOKIE_NAME = "kospex_session"
+COOKIE_PREFIX = "kospex_session_"
+def cookie_name(scope) -> str              # prefix + Host port; scheme default if absent or not digits
 SESSION_SECONDS = 8 * 3600
 class SessionStore:
     def __init__(self, ttl: int = SESSION_SECONDS, clock: Callable[[], float] = time.time)
@@ -130,7 +131,7 @@ class AuthMiddleware: ...                     # pure ASGI: __init__(self, app)
 def call(app, method, path, headers: dict | None = None, body: bytes = b"") -> tuple[int, Headers, bytes]
 # tests/conftest.py fixtures
 kweb_auth      # set_state() with passphrase "test-passphrase-1", token "t"*32; restores after
-kweb_cookie    # {"cookie": "kospex_session=<valid token>"}
+kweb_cookie    # {"cookie": "kospex_session_8000=<valid token>"}, matching call()'s default Host
 ```
 
 Drive the app with raw ASGI calls, as `tests/test_kweb_trusted_host.py` does. `call` sends `Host: localhost:8000` unless overridden.
@@ -147,12 +148,14 @@ def test_every_route_refuses_without_credentials(kweb_auth)
     # assert "/docs", "/openapi.json" and at least 60 routes were checked
 def test_public_paths_need_nothing                    # /login 200, /health 200, an existing /static file 200
 def test_session_cookie_opens_pages_and_api
+def test_cookie_name_follows_the_host_port            # parametrize localhost:8037, localhost, [::1]:8000, "localhost:x"
+def test_two_ports_keep_separate_sessions             # login on 8000 and 8037; both cookies sent; each accepted
 def test_made_up_cookie_is_refused                    # parametrize "nope", "", "é", "a;b=c"
 def test_session_expires_after_8_hours                # fake clock: valid at ttl-1, invalid at ttl
 def test_bearer_opens_api_only                        # /api/health 200; /help/ 303
 def test_bad_bearer_is_401                            # parametrize wrong token, "Basic x", "Bearer", non-ASCII bytes
 def test_bearer_off_when_no_token_configured
-def test_login_sets_the_cookie_and_redirects_home     # 303 "/", HttpOnly, samesite=strict, Path=/, no Secure
+def test_login_sets_the_cookie_and_redirects_home     # 303 "/", name ends _8000, HttpOnly, samesite=strict, Path=/, no Secure
 def test_login_wrong_passphrase_is_401_and_delayed    # monkeypatch time.sleep, assert called with 1
 def test_login_accepts_surrounding_whitespace
 def test_login_non_ascii_passphrase                   # configured "pässword-1": right 303, wrong 401
@@ -248,8 +251,8 @@ def test_passphrase_comes_from_env_then_real_home_file
 - Create: `docs/kweb/authentication.md`
 - Modify: `docs/kweb/index.md`, `docs/sitemap.xml`, `docs/configuration.md`, `docs/web-endpoint-testing.md`, `CLAUDE.md`, `CHANGELOG.md`, `changes/202612-kweb-single-user-auth.md` (status)
 
-- [ ] **Step 1:** User page: first login, the auth file, `KOSPEX_API_TOKEN` with a `curl` example, 8-hour sessions, restart logs out, Docker (the passphrase is in the container output), the two `localhost` ports note below, and what it does not do: plain HTTP, not for network exposure.
+- [ ] **Step 1:** User page: first login, the auth file, `KOSPEX_API_TOKEN` with a `curl` example, 8-hour sessions, restart logs out, Docker (the passphrase is in the container output), several ports (Step 3), and what it does not do: plain HTTP, not for network exposure.
 - [ ] **Step 2:** Add `## Unreleased` to `CHANGELOG.md`, marked **breaking**: unauthenticated requests are now refused, and `kospex.auth.env` is created on the next run.
-- [ ] **Step 3:** Note that two kwebs on different ports of one host share the cookie name, so logging in to one logs the browser out of the other.
+- [ ] **Step 3:** Say that several kwebs on different ports can be logged in at once: each needs its own login, and a passphrase set in the auth file works for all.
 - [ ] **Step 4:** `PYTHONPATH=$PWD/src pytest -rs` — PASS.
 - [ ] **Step 5:** Commit `docs(kweb): authentication`.

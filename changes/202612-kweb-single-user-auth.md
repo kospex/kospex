@@ -115,9 +115,14 @@ Starting Kospex web server on 127.0.0.1:8000
 ## Sessions
 
 - At login: `secrets.token_urlsafe(32)`, kept in an in-memory dict with its expiry.
-- Cookie `kospex_session`: `HttpOnly`, `SameSite=Strict`, `Path=/`. Not `Secure`, because
-  kweb is served over HTTP. The name is specific because cookies are shared across ports
-  on `localhost`.
+- Cookie `kospex_session_<port>`, such as `kospex_session_8000`: `HttpOnly`,
+  `SameSite=Strict`, `Path=/`. Not `Secure`, because kweb is served over HTTP.
+- The port is in the name because browsers share cookies across ports, so with one name,
+  logging in to a second kweb would log you out of the first. It is taken from the
+  request's `Host` header, so it holds however kweb was started. With no port there, or
+  one that is not all digits, the scheme's default is used (80 or 443).
+- Each kweb keeps its own sessions, so each needs its own login. A passphrase set in the
+  auth file works for all of them.
 - Expires 8 hours after login, not extended by use. *(my call)*
 - Logout removes the token server-side and clears the cookie.
 - Restarting kweb, including a debug reload, ends all sessions.
