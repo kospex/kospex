@@ -1,9 +1,17 @@
 """tests/web_login.py, which logs the live-server checks into kweb. No server:
 the HTTP transport is faked, so requests' own redirect and hook handling runs."""
+import os
+import subprocess
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
 import conftest
 import pytest
 import requests
 
+import kospex_utils as KospexUtils
 import web_login
 from web_login import LoginFailed, configured_passphrase, logged_in_session
 
@@ -121,3 +129,140 @@ def test_unusable_auth_file_raises_login_failed(monkeypatch, tmp_path):
     auth_file.chmod(0o600)
     with pytest.raises(LoginFailed, match="at least"):
         configured_passphrase()
+
+
+def test_short_api_token_in_env_is_ignored(monkeypatch, tmp_path):
+    monkeypatch.setattr(conftest, "REAL_KOSPEX_HOME", str(tmp_path))
+    monkeypatch.setenv("KOSPEX_API_TOKEN", "short")
+    monkeypatch.delenv("KOSPEX_WEB_PASSPHRASE", raising=False)
+    assert configured_passphrase() is None
+    monkeypatch.setenv("KOSPEX_WEB_PASSPHRASE", "from-the-env")
+    assert configured_passphrase() == "from-the-env"
+
+
+def test_configured_passphrase_repr_is_hidden(monkeypatch):
+    monkeypatch.setenv("KOSPEX_WEB_PASSPHRASE", SENTINEL)
+    value = configured_passphrase()
+    assert value == SENTINEL
+    assert SENTINEL not in repr(value)
+    assert SENTINEL not in repr({"passphrase": value})
+
+
+# --- a failed login never shows the passphrase -------------------------------
+# Pytest renders arguments and, with -l, local variables, so these run the real
+# fixture and the real crawler in a child process and search everything printed.
+
+TESTS = Path(__file__).resolve().parent
+SENTINEL = "sentinel-passphrase-never-print-7f3a"
+
+# Makes the login raise something the helper does not expect, with the request
+# body (which holds the passphrase) in the message: the worst case.
+BREAK_LOGIN = """
+import requests
+
+_send = requests.adapters.HTTPAdapter.send
+
+
+def _broken(adapter, request, **kwargs):
+    if request.method == "POST":
+        raise RuntimeError(request.body)
+    return _send(adapter, request, **kwargs)
+
+
+requests.adapters.HTTPAdapter.send = _broken
+"""
+
+
+@pytest.fixture
+def refusing_server():
+    """A real server that is healthy and refuses every login."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self._answer(200)
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("content-length", 0)))
+            self._answer(401)
+
+        def _answer(self, status):
+            self.send_response(status)
+            self.send_header("content-length", "0")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{httpd.server_port}"
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def _child(args, tmp_path):
+    """Run Python with the sentinel as the configured passphrase."""
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("CI", "SKIP_WEB_TESTS", "PYTEST_ADDOPTS", "KOSPEX_DB")}
+    env["KOSPEX_WEB_PASSPHRASE"] = SENTINEL
+    env["KOSPEX_HOME"] = str(tmp_path)
+    env["PYTHONPATH"] = os.pathsep.join([str(TESTS.parent / "src"), str(tmp_path)])
+    result = subprocess.run(
+        [sys.executable, *args], env=env, cwd=TESTS.parent, timeout=120,
+        capture_output=True, **KospexUtils.SUBPROCESS_TEXT)
+    return result.returncode, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("failure", [None, RuntimeError], ids=["refused", "unexpected"])
+def test_helper_traceback_with_locals_hides_passphrase(server, monkeypatch, failure):
+    """Without the fixture's pytrace=False: the helper's own frames, as pytest
+    would render them."""
+    server.routes["/login"] = (401, {})
+    if failure:
+        def send(adapter, request, **kwargs):
+            raise failure(request.body)
+
+        monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+    with pytest.raises(LoginFailed) as caught:
+        logged_in_session(BASE, str(SENTINEL))
+    # Drop this test's own frame, whose source is not the helper's.
+    caught.traceback = caught.traceback[1:]
+    rendered = str(caught.getrepr(showlocals=True, style="long", funcargs=True))
+    leaked = SENTINEL in rendered
+    assert not leaked
+
+
+@pytest.mark.parametrize("break_login", [False, True], ids=["refused", "unexpected"])
+def test_web_fixture_failure_hides_passphrase(refusing_server, tmp_path, break_login):
+    plugin = (BREAK_LOGIN if break_login else "") + f"""
+
+def pytest_collection_modifyitems(items):
+    for item in items:
+        if item.module.__name__ == "test_web_endpoints":
+            item.module.BASE_URL = "{refusing_server}"
+"""
+    (tmp_path / "leakplugin.py").write_text(plugin)
+    code, output = _child(
+        ["-m", "pytest", "-p", "leakplugin", "-p", "no:cacheprovider",
+         "--tb=long", "-l", "-vv", "-k", "test_404_handling",
+         str(TESTS / "test_web_endpoints.py")], tmp_path)
+    leaked = SENTINEL in output
+    # Not `assert SENTINEL not in output`: the message would be the whole output.
+    assert code == 1, output
+    assert "the login failed" in output
+    assert not leaked
+
+
+@pytest.mark.parametrize("break_login", [False, True], ids=["refused", "unexpected"])
+def test_crawler_failure_hides_passphrase(refusing_server, tmp_path, break_login):
+    script = (BREAK_LOGIN if break_login else "") + f"""
+import runpy, sys
+sys.argv = ["web_crawl.py", "--base-url", "{refusing_server}"]
+runpy.run_path({str(TESTS / "manual" / "web_crawl.py")!r}, run_name="__main__")
+"""
+    (tmp_path / "run_crawl.py").write_text(script)
+    code, output = _child([str(tmp_path / "run_crawl.py")], tmp_path)
+    leaked = SENTINEL in output
+    assert code == 1, output
+    assert "log in" in output.lower() or "login" in output.lower()
+    assert not leaked

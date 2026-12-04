@@ -4,6 +4,10 @@ test_web_endpoints.py and manual/web_crawl.py.
 An unauthenticated page answers 303 to /login, and a client that follows it gets
 a 200. So the session here raises on any such redirect, and on any 401: neither
 may ever count as a page that works.
+
+Pytest prints arguments and, with -l, local variables. So the passphrase is held
+as a Secret, and anything unexpected is replaced by a LoginFailed that carries
+neither the original traceback nor its message.
 """
 import os
 import sys
@@ -30,6 +34,13 @@ class LoginFailed(Exception):
     """There is no usable session with the server."""
 
 
+class Secret(str):
+    """A string whose repr does not show it."""
+
+    def __repr__(self):
+        return "<hidden>"
+
+
 def auth_file() -> Path:
     """The auth file under the user's own kospex home.
 
@@ -51,9 +62,18 @@ def configured_passphrase() -> Optional[str]:
         LoginFailed: the auth file or a value in it is unusable.
     """
     try:
-        return load_auth_settings(auth_file(), os.environ).passphrase
+        # Only the passphrase: nothing else in the environment is this helper's
+        # to validate.
+        passphrase = load_auth_settings(auth_file(), {
+            key: Secret(value) for key, value in os.environ.items()
+            if key == PASSPHRASE_VAR
+        }).passphrase
     except AuthConfigError as error:
         raise LoginFailed(str(error)) from None
+    except Exception as error:
+        raise LoginFailed(
+            f"Cannot read the passphrase: {type(error).__name__}") from None
+    return Secret(passphrase) if passphrase else None
 
 
 def _is_login_url(url: str) -> bool:
@@ -77,6 +97,7 @@ def logged_in_session(base_url: str, passphrase: Optional[str]) -> requests.Sess
     """
     if not passphrase:
         raise LoginFailed(f"No passphrase to log in with. {HOW_TO}")
+    passphrase = Secret(passphrase)
     base_url = base_url.rstrip("/")
     session = requests.Session()
     try:
@@ -89,6 +110,10 @@ def logged_in_session(base_url: str, passphrase: Optional[str]) -> requests.Sess
         )
     except requests.exceptions.RequestException as error:
         raise LoginFailed(f"Cannot log in to {base_url}: {error}") from None
+    except Exception as error:
+        # Its message could hold the request body.
+        raise LoginFailed(
+            f"Cannot log in to {base_url}: {type(error).__name__}") from None
     # Only a redirect carrying the session cookie is a login. A 429 means
     # another attempt was in progress.
     cookie = response.headers.get("set-cookie", "")

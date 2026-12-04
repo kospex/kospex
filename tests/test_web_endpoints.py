@@ -63,7 +63,11 @@ def web(server):
     try:
         session = logged_in_session(BASE_URL, configured_passphrase())
     except LoginFailed as error:
-        pytest.fail(f"kweb is running at {BASE_URL} but the login failed: {error}\n{HOW_TO}")
+        # No traceback: it would show the frames that handled the passphrase.
+        pytest.fail(
+            f"kweb is running at {BASE_URL} but the login failed: {error}\n{HOW_TO}",
+            pytrace=False,
+        )
     with session:
         yield session
 
