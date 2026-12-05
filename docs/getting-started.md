@@ -120,6 +120,8 @@ kweb
 
 You can now navigate to [http://127.0.0.1:8000](http://127.0.0.1:8000).
 
+kweb asks for a passphrase. Unless you set one, it prints one on the console when it starts; see [Web UI authentication](kweb/authentication).
+
 See the [Web UI guide](kweb/) for what each view shows you.
 
 ## Git code layout for running analysis

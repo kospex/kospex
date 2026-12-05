@@ -6,6 +6,7 @@ the DB has one) and a base64 developer id. It then follows the links on each
 page. Not part of CI: the name does not match test_*.py, so pytest never
 collects it.
 
+    export KOSPEX_WEB_PASSPHRASE=...                  # or set it in kospex.auth.env
     kweb                                              # in another terminal
     python tests/manual/web_crawl.py                  # seed repo picked from the DB
     python tests/manual/web_crawl.py --repo github.com~kospex~kospex
@@ -21,6 +22,9 @@ The seed repo decides which ids get exercised. By default it is a repo with a
 handful of developers, so its pages are quick and all its developer links get
 followed. Base64 developer ids only appear in JavaScript-built links, which
 the crawler cannot see, so it builds them itself from each author_email found.
+
+The crawl logs in once. Losing that session stops it: a redirect to the login
+page is not a page that works.
 
 A failure is a 5xx, a timeout or a connection error, and makes the exit status
 1. A 4xx is listed for review but does not fail the run, because some are
@@ -41,14 +45,17 @@ import requests
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "src"))
+sys.path.insert(0, str(REPO_ROOT / "tests"))
 
 import kospex_utils as KospexUtils  # noqa: E402
 from kospex_query import KospexQuery  # noqa: E402
+from web_login import LoginFailed, configured_passphrase, logged_in_session  # noqa: E402
 
 DEFAULT_BASE_URL = "http://127.0.0.1:8000"
 
 # Never requested: side effects, or not pages.
-SKIP_PREFIXES = ("/clear-cache", "/static/", "/docs", "/redoc", "/openapi.json")
+SKIP_PREFIXES = ("/clear-cache", "/static/", "/docs", "/redoc", "/openapi.json",
+                 "/login", "/logout")
 
 # Main pages to start from.
 START_PAGES = [
@@ -217,8 +224,7 @@ def internal_links(base_url, page_path, html):
     return links
 
 
-def crawl(base_url, seeds, per_route, max_urls, timeout, verbose):
-    session = requests.Session()
+def crawl(session, base_url, seeds, per_route, max_urls, timeout, verbose):
     queue = deque()
     seen = set()
     per_shape = Counter()  # queued or fetched, per route shape
@@ -333,6 +339,11 @@ def main():
     except requests.exceptions.RequestException as exc:
         sys.exit(f"kweb is not answering at {base_url}: {exc}")
 
+    try:
+        session = logged_in_session(base_url, configured_passphrase())
+    except LoginFailed as exc:
+        sys.exit(str(exc))
+
     kquery = KospexQuery()
     repo_id = args.repo or pick_seed_repo(kquery)
     if not repo_id:
@@ -353,8 +364,12 @@ def main():
           f"(per-route {args.per_route}, max {args.max_urls} URLs)\n", flush=True)
 
     started = time.perf_counter()
-    results, capped, unvisited = crawl(base_url, seed_urls(repo_id, nested_id, developer),
-                                       args.per_route, args.max_urls, args.timeout, args.verbose)
+    try:
+        results, capped, unvisited = crawl(
+            session, base_url, seed_urls(repo_id, nested_id, developer),
+            args.per_route, args.max_urls, args.timeout, args.verbose)
+    except LoginFailed as exc:
+        sys.exit(f"RESULT: FAIL - {exc}")
     coverage.append(("elapsed", f"{time.perf_counter() - started:.0f}s"))
     sys.exit(report(results, capped, unvisited, coverage, args.slow))
 

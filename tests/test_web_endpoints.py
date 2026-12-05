@@ -3,7 +3,9 @@
 Web endpoint regression tests for kweb2.py
 
 These tests validate that all web endpoints are functional and return expected responses.
-Requires a running kweb server on localhost:8000.
+Requires a running kweb server on localhost:8000, and its passphrase in
+KOSPEX_WEB_PASSPHRASE (or kospex.auth.env in your kospex home). No server means
+the tests are skipped; a server that cannot be logged in to means they fail.
 
 Usage:
 - Run locally with kweb running: pytest -m web
@@ -15,6 +17,8 @@ import os
 from typing import Any, Dict, List
 import pytest
 import requests
+
+from web_login import HOW_TO, LoginFailed, configured_passphrase, logged_in_session
 
 
 # Skip all web tests in CI environment
@@ -39,20 +43,44 @@ TEST_DEVELOPER_EMAIL = "test@example.com"
 TEST_COMMIT_HASH = "abc123"
 
 
+@pytest.fixture(scope="module")
+def server():
+    """Skip unless a kweb is running."""
+    try:
+        response = requests.get(f"{BASE_URL}/health", timeout=5)
+        if response.status_code != 200:
+            pytest.skip("kweb server not responding properly on localhost:8000")
+    except requests.exceptions.RequestException:
+        pytest.skip(
+            "kweb server not running on localhost:8000. Start with: kweb or python run_fastapi.py"
+        )
+
+
+@pytest.fixture(scope="module")
+def web(server):
+    """One logged-in session for the module. A running server that refuses the
+    login is a failure, not a skip: nothing would be tested."""
+    try:
+        session = logged_in_session(BASE_URL, configured_passphrase())
+    except LoginFailed as error:
+        # No traceback: it would show the frames that handled the passphrase.
+        pytest.fail(
+            f"kweb is running at {BASE_URL} but the login failed: {error}\n{HOW_TO}",
+            pytrace=False,
+        )
+    with session:
+        yield session
+
+
 class TestWebEndpoints:
     """Test class for web endpoint regression testing."""
 
-    @pytest.fixture(autouse=True)
-    def check_server_running(self):
-        """Check if kweb server is running before running tests."""
-        try:
-            response = requests.get(f"{BASE_URL}/health", timeout=5)
-            if response.status_code != 200:
-                pytest.skip("kweb server not responding properly on localhost:8000")
-        except requests.exceptions.RequestException:
-            pytest.skip(
-                "kweb server not running on localhost:8000. Start with: kweb or python run_fastapi.py"
-            )
+    @pytest.mark.web
+    def test_anonymous_request_is_redirected_to_login(self, server):
+        response = requests.get(f"{BASE_URL}/summary/", timeout=TIMEOUT, allow_redirects=False)
+
+        assert response.status_code == 303, f"/summary/ returned {response.status_code}"
+        assert response.headers["location"] == "/login"
 
     # HTML Endpoints - Main Pages
     @pytest.mark.web
@@ -88,9 +116,9 @@ class TestWebEndpoints:
             "/supply-chain/",
         ],
     )
-    def test_html_endpoints_main_pages(self, endpoint: str):
+    def test_html_endpoints_main_pages(self, web, endpoint: str):
         """Test that main HTML pages return 200 and HTML content."""
-        response = requests.get(f"{BASE_URL}{endpoint}", timeout=TIMEOUT)
+        response = web.get(f"{BASE_URL}{endpoint}", timeout=TIMEOUT)
 
         assert response.status_code == 200, f"Endpoint {endpoint} returned {response.status_code}"
         assert "text/html" in response.headers.get("content-type", ""), (
@@ -128,10 +156,10 @@ class TestWebEndpoints:
             ("/files/repo/{}", TEST_REPO_ID),
         ],
     )
-    def test_html_endpoints_with_params(self, endpoint: str, test_param: str):
+    def test_html_endpoints_with_params(self, web, endpoint: str, test_param: str):
         """Test HTML endpoints that require parameters."""
         url = f"{BASE_URL}{endpoint.format(test_param)}"
-        response = requests.get(url, timeout=TIMEOUT)
+        response = web.get(url, timeout=TIMEOUT)
 
         # Accept both 200 (data found) and 404 (no data) as valid responses
         # since test data might not exist in the database
@@ -159,9 +187,9 @@ class TestWebEndpoints:
             "/api/tech-landscape",
         ],
     )
-    def test_api_endpoints_json(self, endpoint: str):
+    def test_api_endpoints_json(self, web, endpoint: str):
         """Test that API endpoints return valid JSON responses."""
-        response = requests.get(f"{BASE_URL}{endpoint}", timeout=TIMEOUT)
+        response = web.get(f"{BASE_URL}{endpoint}", timeout=TIMEOUT)
 
         assert response.status_code == 200, (
             f"API endpoint {endpoint} returned {response.status_code}"
@@ -191,10 +219,10 @@ class TestWebEndpoints:
             ("/api/collab/graph/{}", TEST_REPO_ID),
         ],
     )
-    def test_api_endpoints_with_params(self, endpoint: str, test_param: str):
+    def test_api_endpoints_with_params(self, web, endpoint: str, test_param: str):
         """Test API endpoints that require parameters."""
         url = f"{BASE_URL}{endpoint.format(test_param)}"
-        response = requests.get(url, timeout=TIMEOUT)
+        response = web.get(url, timeout=TIMEOUT)
 
         # Accept both 200 (data found) and 404 (no data) as valid responses
         assert response.status_code in [200, 404], (
@@ -226,10 +254,10 @@ class TestWebEndpoints:
             ("/commit/{}/{}", [TEST_REPO_ID, TEST_COMMIT_HASH]),
         ],
     )
-    def test_special_endpoints(self, endpoint: str, test_params: List[str]):
+    def test_special_endpoints(self, web, endpoint: str, test_params: List[str]):
         """Test endpoints with complex parameter patterns."""
         url = f"{BASE_URL}{endpoint.format(*test_params)}"
-        response = requests.get(url, timeout=TIMEOUT)
+        response = web.get(url, timeout=TIMEOUT)
 
         # Accept various successful status codes
         assert response.status_code in [200, 404], (
@@ -244,9 +272,9 @@ class TestWebEndpoints:
 
     # Health check endpoint - critical for monitoring
     @pytest.mark.web
-    def test_health_endpoint_detailed(self):
+    def test_health_endpoint_detailed(self, web):
         """Test the health endpoint in detail."""
-        response = requests.get(f"{BASE_URL}/health", timeout=TIMEOUT)
+        response = web.get(f"{BASE_URL}/health", timeout=TIMEOUT)
 
         assert response.status_code == 200, "Health endpoint must return 200"
 
@@ -262,11 +290,11 @@ class TestWebEndpoints:
 
     # Test for URL generation endpoint
     @pytest.mark.web
-    def test_generate_repo_id_endpoint(self):
+    def test_generate_repo_id_endpoint(self, web):
         """Test the repo ID generation endpoint."""
         # Test with a valid GitHub URL
         test_url = "https://github.com/kospex/kospex"
-        response = requests.get(
+        response = web.get(
             f"{BASE_URL}/generate-repo-id/", params={"url": test_url}, timeout=TIMEOUT
         )
 
@@ -277,10 +305,12 @@ class TestWebEndpoints:
 
     # Package check is disabled pending a refactor: neither route is served.
     @pytest.mark.web
-    def test_package_check_is_disabled(self):
+    def test_package_check_is_disabled(self, web):
         """Neither the package check page nor its upload endpoint is served."""
-        page = requests.get(f"{BASE_URL}/package-check/", timeout=TIMEOUT)
-        upload = requests.post(f"{BASE_URL}/package-check/upload", timeout=TIMEOUT)
+        page = web.get(f"{BASE_URL}/package-check/", timeout=TIMEOUT)
+        upload = web.post(
+            f"{BASE_URL}/package-check/upload", headers={"Origin": BASE_URL}, timeout=TIMEOUT
+        )
 
         assert page.status_code == 404, f"/package-check/ returned {page.status_code}"
         # 405, not 404: the GET-only catch-all route matches every path, so no
@@ -289,9 +319,9 @@ class TestWebEndpoints:
 
     # Error handling tests
     @pytest.mark.web
-    def test_404_handling(self):
+    def test_404_handling(self, web):
         """Test that non-existent endpoints return appropriate 404 errors."""
-        response = requests.get(f"{BASE_URL}/nonexistent-endpoint", timeout=TIMEOUT)
+        response = web.get(f"{BASE_URL}/nonexistent-endpoint", timeout=TIMEOUT)
 
         # Should return 404 or be handled by catch-all route
         assert response.status_code in [404, 200], (
@@ -300,7 +330,7 @@ class TestWebEndpoints:
 
     # Performance test - ensure endpoints respond quickly
     @pytest.mark.web
-    def test_response_time_reasonable(self):
+    def test_response_time_reasonable(self, web):
         """Test that key endpoints respond within reasonable time."""
         import time
 
@@ -308,7 +338,7 @@ class TestWebEndpoints:
 
         for endpoint in endpoints_to_test:
             start_time = time.time()
-            response = requests.get(f"{BASE_URL}{endpoint}", timeout=TIMEOUT)
+            response = web.get(f"{BASE_URL}{endpoint}", timeout=TIMEOUT)
             elapsed_time = time.time() - start_time
 
             assert response.status_code in [200, 404], (

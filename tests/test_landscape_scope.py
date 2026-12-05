@@ -604,7 +604,7 @@ class TestRepoQuickLinks:
         labels = re.findall(r">\s*([^<>]+?)\s*</a\s*>", links)
         help_block = src[src.index('id="options-help"'):]
 
-        assert len(labels) == 7
+        assert len(labels) == 8
         for label in labels:
             assert f">{label}</dt>" in re.sub(r"\s+", " ", help_block).replace(
                 "> ", ">").replace(" <", "<"), label

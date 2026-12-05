@@ -44,6 +44,9 @@ kospex tech-landscape -metadata
 kweb
 ```
 
+kweb asks for a passphrase. Unless you set one, it prints one on the console when it starts; see
+[Web UI authentication](https://docs.kospex.io/kweb/authentication).
+
 Already have repositories cloned somewhere? Sync the lot in one go:
 
 ```bash
@@ -111,7 +114,7 @@ Most commands need data synced into the kospex DB first.
 | `kospex deps -repo PATH/TO/REPO` | Find dependency manifest and lock files |
 | `kospex sca` | Lightweight software composition analysis |
 | `kospex list-repos -db` | Everything synced into the database (add `-repo_id` for the ID column) |
-| `kweb` | Start the Web UI on http://127.0.0.1:8000 |
+| `kweb` | Start the Web UI on http://127.0.0.1:8000 (needs a login: [authentication](https://docs.kospex.io/kweb/authentication)) |
 
 Most query commands accept `-repo PATH/TO/REPO` for a repo on disk, or `-repo_id` /
 `-org_key` / `-server` to query synced data. For example:

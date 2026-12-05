@@ -86,7 +86,8 @@ def init(create_directories=True, setup_logging=True, verbose=False):
         that is already set, for the settings HabitatConfig does not own
         (GITHUB_TOKEN, REQUESTS_CA_BUNDLE, ...), and expands `~` in the CA
         bundle variables;
-      - creates KOSPEX_HOME (with a default kospex.env) and the logs directory;
+      - creates KOSPEX_HOME (with a default kospex.env) and the logs directory,
+        and kospex.auth.env if it is missing;
       - checks KOSPEX_CODE exists and validates logging.
 
     Args:
@@ -128,6 +129,22 @@ def init(create_directories=True, setup_logging=True, verbose=False):
                 init_status["directories_created"].append(str(config_file))
                 if verbose:
                     print(f"✓ Created environment file: {config_file}")
+
+        # kweb's secrets file, all comments. Checked on every run that creates
+        # directories, so an existing home gets one too.
+        if create_directories and kospex_home.is_dir():
+            from kospex.web_auth import ensure_auth_file
+            auth_file = config.auth_file
+            try:
+                if ensure_auth_file(auth_file):
+                    init_status["directories_created"].append(str(auth_file))
+                    if verbose:
+                        print(f"✓ Created authentication file: {auth_file}")
+            except OSError as e:
+                warning_msg = f"Could not create {auth_file}: {e}"
+                init_status["warnings"].append(warning_msg)
+                if verbose:
+                    print(f"⚠ WARNING: {warning_msg}")
 
         # Load existing configuration
         config_path = config.config_file

@@ -106,6 +106,10 @@ _PRISTINE_ENV["KOSPEX_DB"] = None
 # that imported first and set KOSPEX_HOME second opened the real DB.
 # Every test starts from a throwaway home instead, set now so that imports during
 # collection use it too.
+#
+# The user's own value is kept for web_login.py, which reads the passphrase of
+# a running kweb from their auth file.
+REAL_KOSPEX_HOME = os.environ.get("KOSPEX_HOME")
 _THROWAWAY_HOME = tempfile.mkdtemp(prefix="kospex-tests-home-")
 atexit.register(shutil.rmtree, _THROWAWAY_HOME, ignore_errors=True)
 _PRISTINE_ENV["KOSPEX_HOME"] = _THROWAWAY_HOME
@@ -137,3 +141,40 @@ def _isolate_kospex_globals():
     yield
     _restore_pristine_env()
     _reset_habitat_singleton()
+
+
+# --- kweb authentication -----------------------------------------------------
+# Every kweb route needs a login. Tests that drive kweb2.app use these rather
+# than bypass the middleware.
+TEST_PASSPHRASE = "test-passphrase-1"
+TEST_API_TOKEN = "t" * 32
+
+
+@pytest.fixture(autouse=True)
+def _isolate_kweb_auth():
+    """Undo a test's change to kweb's auth state or external-auth flag, such as
+    the state kweb2.lifespan() builds. Only once something has imported it."""
+    web_auth = sys.modules.get("kospex.web_auth")
+    saved = (web_auth._state, web_auth._external_auth) if web_auth else None
+    yield
+    web_auth = sys.modules.get("kospex.web_auth")
+    if web_auth:
+        web_auth._state, web_auth._external_auth = saved or (None, False)
+
+
+@pytest.fixture
+def kweb_auth():
+    """kweb's auth state with a known passphrase and API token; restored after."""
+    from kospex import web_auth
+    previous = web_auth._state
+    state = web_auth.AuthState(
+        settings=web_auth.AuthSettings(passphrase=TEST_PASSPHRASE, api_token=TEST_API_TOKEN))
+    web_auth.set_state(state)
+    yield state
+    web_auth.set_state(previous)
+
+
+@pytest.fixture
+def kweb_cookie(kweb_auth):
+    """A Cookie header with a valid session, for asgi_helpers.call()'s default Host."""
+    return {"cookie": f"kospex_session_8000={kweb_auth.sessions.create()}"}

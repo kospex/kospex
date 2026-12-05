@@ -4,8 +4,22 @@ The format of this changelog is based on [Keep a Changelog](https://keepachangel
 
 ## Unreleased
 
+No database migration.
+
 ### Changed
 
+- **Breaking: kweb requires a login, and refuses unauthenticated requests.** Enter the
+  passphrase set in `KOSPEX_WEB_PASSPHRASE`, or the one kweb prints when it starts.
+  Scripts that call kweb without credentials stop working: set `KOSPEX_API_TOKEN` and
+  send it as a bearer token (`/api/` only). Only `/login`, `/health` and `/static/` are
+  open. Methods other than `GET`, `HEAD` and `OPTIONS` also need a matching `Origin`
+  header unless they carry a valid token on `/api/`. Sessions last 8 hours and end
+  when kweb restarts. This does not make kweb safe to expose on a network. See
+  [Web UI authentication](https://docs.kospex.io/kweb/authentication).
+- **`kospex.auth.env` is created in your kospex home** on the next run of a command
+  such as `kospex`, `kgit` or `kweb`, with every line commented out.
+- **The web tests and `tests/manual/web_crawl.py` log in**, and the tests fail if a
+  running kweb refuses them.
 - **`/osi/` Dependency File Summary groups files by type** (for example every `*.csproj`
   on one row), showing the ecosystem and whether kospex parses it. Expand a row for the
   file names.
@@ -16,6 +30,22 @@ The format of this changelog is based on [Keep a Changelog](https://keepachangel
 - **`/dependencies/` warnings match `/osi/`.** "N files not analysed" has "explain why"
   beside it, and a stale "Last checked" has "show how to fix" with the `krunner osi` and
   `kospex sca -save` commands, for the file when the page is narrowed to one.
+
+### Added
+
+- **`kweb2.use_external_auth()`** lets an application that mounts kweb handle
+  authentication itself.
+
+## 0.6.2 - 2026-12-04
+
+### Changed
+
+- **kweb's key person page** (`/key-person/{repo_id}`) marks each author as top all
+  time, top active (last 90 days) or both, and shows the top 5, 10 or all. It has the
+  same breadcrumb as the Developers page, the date columns are last, and the Commit
+  Summary section is gone. It also shows the all-time and active (90 days) bus
+  factor at 50%, as `krunner bus-factor` calculates it, bots excluded.
+- **kweb's repo page links to the key person page**, after Commit and Tenure statistics.
 
 ## 0.6.1 - 2026-12-01
 
