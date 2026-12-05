@@ -182,8 +182,8 @@ def test_toggle_says_show_details_when_nothing_to_explain():
 
 
 def _types(*paths):
-    import kospex_web as KospexWeb
-    return KospexWeb.dependency_file_types(
+    from kospex.dependencies.file_types import dependency_file_types
+    return dependency_file_types(
         [{"_repo_id": "s~o~r", "Provider": p} for p in paths])
 
 

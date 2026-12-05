@@ -6,6 +6,10 @@
 
 **Architecture:** A pure function in `src/kospex_web.py` groups the file rows the handler already has, using the registry entry `classify()` returns for each. The template renders one row per type with the file names inside an expandable `<details>`. No query or schema change.
 
+**Amended after review:** the labels are a required `label` on each `Extractor` in
+`src/kospex/extractors/registry.py`, and `dependency_file_types()` is in
+`src/kospex/dependencies/file_types.py`, not in `src/kospex_web.py` as below.
+
 **Tech Stack:** Python 3.12, FastAPI, Jinja2, DataTables, pytest.
 
 **Spec:** `changes/202612-package-summary-pages.md`, "Pages" section 1. This is PR 1 of 4; the other three get their own plans.

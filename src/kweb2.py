@@ -37,6 +37,7 @@ import kospex_schema as KospexSchema
 import kospex_stats as KospexStats
 import kospex_utils as KospexUtils
 import kospex_web as KospexWeb
+from kospex.dependencies.file_types import dependency_file_types
 from kospex import developers_view, key_person_view
 from api_routes import router as api_router
 from kospex.db.migrator import warn_if_behind
@@ -840,7 +841,7 @@ def osi(request: Request, id: Optional[str] = None):
             {
                 "data": deps,
                 "file_number": file_number,
-                "file_types": KospexWeb.dependency_file_types(deps),
+                "file_types": dependency_file_types(deps),
                 "status": status,
                 "commentary": commentary,
                 "unsupported": unsupported,

@@ -1,6 +1,11 @@
 """Grouping of dependency files by type for /osi/."""
+import dataclasses
+
+import pytest
+
 import kospex_web as KospexWeb
-from kospex.extractors.registry import REGISTRY
+from kospex.dependencies.file_types import dependency_file_types
+from kospex.extractors.registry import REGISTRY, Extractor, Kind
 
 
 def _f(path, repo="s~o~r"):
@@ -8,11 +13,20 @@ def _f(path, repo="s~o~r"):
 
 
 def _by_label(files):
-    return {row["label"]: row for row in KospexWeb.dependency_file_types(files)}
+    return {row["label"]: row for row in dependency_file_types(files)}
 
 
-def test_every_registry_entry_has_a_label():
-    assert set(KospexWeb.FILE_TYPE_LABELS) == {e.name for e in REGISTRY}
+def test_every_registry_entry_has_its_own_label():
+    labels = [entry.label for entry in REGISTRY]
+    assert all(labels)
+    assert len(set(labels)) == len(labels)
+
+
+def test_an_entry_cannot_be_added_without_a_label():
+    with pytest.raises(TypeError, match="label"):
+        Extractor("new-type", Kind.PACKAGE, bool)
+    field = {f.name: f for f in dataclasses.fields(Extractor)}["label"]
+    assert field.default is dataclasses.MISSING
 
 
 def test_csproj_files_form_one_type():
@@ -54,7 +68,7 @@ def test_table_says_no_exactly_when_the_warning_counts_the_file():
     for name in names:
         files = [_f(name)]
         counted = KospexWeb.unsupported_dependency_files(files) is not None
-        (row,) = KospexWeb.dependency_file_types(files)
+        (row,) = dependency_file_types(files)
         assert (row["parsed"] == "no") == counted, name
         assert (row["parsed"] == "not a package source") == (
             not counted and row["parsed"] != "yes"), name
@@ -62,12 +76,12 @@ def test_table_says_no_exactly_when_the_warning_counts_the_file():
 
 def test_unmatched_and_missing_names_form_one_unrecognised_row():
     files = [_f("a/deps.weird"), _f("b/other.list"), {"_repo_id": "s~o~r"}, _f("package.json")]
-    result = KospexWeb.dependency_file_types(files)
+    result = dependency_file_types(files)
     assert _by_label(files)["Unrecognised files"]["files"] == 3
     assert sum(r["files"] for r in result) == len(files)
 
 
 def test_sorted_by_files_then_label():
     files = [_f("go.mod"), _f("pom.xml"), _f("package.json"), _f("x/package.json")]
-    assert [r["label"] for r in KospexWeb.dependency_file_types(files)] == \
+    assert [r["label"] for r in dependency_file_types(files)] == \
         ["package.json", "go.mod", "pom.xml"]
