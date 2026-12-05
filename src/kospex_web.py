@@ -5,7 +5,7 @@ import re
 import shlex
 import kospex_schema as KospexSchema
 import kospex_utils as KospexUtils
-from kospex.extractors.registry import classify
+from kospex.extractors.registry import Kind, classify
 
 # Friendly labels for the classify() kinds shown in the /osi/ commentary.
 _KIND_LABELS = {
@@ -18,6 +18,63 @@ _KIND_LABELS = {
 }
 # Kinds recognised but not a package source kospex scans (so not "awaiting a parser").
 _NOT_A_SOURCE_KINDS = {"sca_config", "lockfile"}
+
+
+# Display label per registry entry, for the file summary on /osi/.
+FILE_TYPE_LABELS = {
+    "pypi-requirements": "requirements files",
+    "pyproject": "pyproject.toml",
+    "npm-packagejson": "package.json",
+    "pnpm-lock": "pnpm-lock.yaml",
+    "npm-lock": "package-lock.json",
+    "npm-shrinkwrap": "npm-shrinkwrap.json",
+    "go-mod": "go.mod",
+    "nuget-csproj": "*.csproj",
+    "uv-lock": "uv.lock",
+    "yarn-lock": "yarn.lock",
+    "maven-pom": "pom.xml",
+    "gradle-version-catalog": "libs.versions.toml",
+    "gradle-build": "build.gradle(.kts)",
+    "gradle-settings": "settings.gradle(.kts)",
+    "gradle-script": "Other Gradle scripts",
+    "gradle-lockfile": "gradle.lockfile",
+    "sbt": "*.sbt",
+    "mill": "Mill build files",
+    "cargo-toml": "Cargo.toml",
+    "cargo-lock": "Cargo.lock",
+    "gemfile": "Gemfile",
+    "gemfile-lock": "Gemfile.lock",
+    "gemspec": "*.gemspec",
+    "composer-json": "composer.json",
+    "composer-lock": "composer.lock",
+    "pipfile": "Pipfile",
+    "pipfile-lock": "Pipfile.lock",
+    "poetry-lock": "poetry.lock",
+    "pdm-lock": "pdm.lock",
+    "pylock": "pylock.toml",
+    "mix-exs": "mix.exs",
+    "mix-lock": "mix.lock",
+    "pubspec": "pubspec.yaml",
+    "pubspec-lock": "pubspec.lock",
+    "bun-lock": "bun.lock / bun.lockb",
+    "deno-lock": "deno.lock",
+    "nuget-fsproj-vbproj": "*.fsproj / *.vbproj",
+    "nuspec": "*.nuspec",
+    "nuget-central-versions": "Directory.Packages.props",
+    "nuget-lock": "packages.lock.json",
+    "dotnet-tools": "dotnet-tools.json",
+    "paket": "Paket files",
+    "pnpm-workspace": "pnpm-workspace.yaml",
+    "python-version": ".python-version",
+    "nvmrc": ".nvmrc",
+    "ruby-version": ".ruby-version",
+    "dockerfile": "Dockerfile",
+    "dependabot": "dependabot.yml",
+    "renovate": "Renovate config",
+    "go-sum": "go.sum",
+    "yarn-pnp": "Yarn PnP loaders",
+}
+_UNRECOGNISED_LABEL = "Unrecognised files"
 
 
 def get_id_params(request_id,request_params=None):
@@ -219,6 +276,26 @@ def osi_fix_commands(scope_id, repo_id=None):
         "osi_cmd": f"krunner osi {safe_scope_id(scope_id)}" if scope_id else "krunner osi -all",
         "repo_dir": repo_dir,
     }
+
+
+# A file path that is safe to paste into a shell as a bare word: no spaces, quotes, `;`, `|`, `$`
+# or backticks, and nothing a shell treats specially at the start (`-` an option, `~` or `=` an
+# expansion).
+_SAFE_FILE_ARG = re.compile(r"[A-Za-z0-9_@+./,:][A-Za-z0-9_@%+=:,./~-]*")
+_FILE_ARG_PLACEHOLDER = "<path to dependency file>"
+
+
+def dependency_fix_commands(scope_id, repo_id=None, file_path=None):
+    """
+    The /dependencies/ "To fix, run:" values: those of /osi/ (osi_cmd, repo_dir)
+    plus file_arg, the file to check again. file_path is a query parameter that
+    ends up in a command the user pastes into a shell (CWE-77), so anything but a
+    plain path becomes the placeholder.
+    """
+    fix = osi_fix_commands(scope_id, repo_id)
+    fix["file_arg"] = (file_path if file_path and _SAFE_FILE_ARG.fullmatch(file_path)
+                       else _FILE_ARG_PLACEHOLDER)
+    return fix
 
 
 def unsupported_dependency_files(dependency_files):
@@ -445,6 +522,50 @@ def osi_extraction_view(files, extracted_keys):
 
     return files, {"no_parser": no_parser, "not_a_source": not_a_source,
                    "not_scanned": not_scanned}
+
+
+def dependency_file_types(files):
+    """Group /osi/ dependency files by the registry entry classify() returns,
+    so every *.csproj is one row whatever it is called.
+
+    files: file_metadata dicts, each with _repo_id and Provider.
+    Returns one dict per type, most files first: label, ecosystem (package
+    kinds only), files, repos, parsed ("yes", "no", or "not a package source" for
+    scan config and lockfiles) and names, the file names inside it with their own files and repos counts.
+    Files matching no entry form one "unrecognised" type.
+    """
+    types = {}
+    for f in files:
+        provider = f.get("Provider") or ""
+        entry = classify(provider).extractor
+        group = types.setdefault(entry.name if entry else None, {"entry": entry, "names": {}})
+        name = os.path.basename(provider) or "-"
+        group["names"].setdefault(name, []).append(f.get("_repo_id"))
+
+    rows = []
+    for group in types.values():
+        entry = group["entry"]
+        is_package = entry is not None and entry.kind == Kind.PACKAGE
+        if entry is not None and entry.scanners:
+            parsed = "yes"
+        elif entry is not None and entry.kind.value in _NOT_A_SOURCE_KINDS:
+            # The same rule unsupported_dependency_files() uses for its count, so the
+            # table says "no" for exactly the files the "not analysed" warning counts.
+            parsed = "not a package source"
+        else:
+            parsed = "no"
+        names = [{"name": name, "files": len(repos), "repos": len(set(repos) - {None})}
+                 for name, repos in group["names"].items()]
+        all_repos = {r for repos in group["names"].values() for r in repos}
+        rows.append({
+            "label": FILE_TYPE_LABELS[entry.name] if entry else _UNRECOGNISED_LABEL,
+            "ecosystem": entry.package_type if is_package else None,
+            "files": sum(n["files"] for n in names),
+            "repos": len(all_repos - {None}),
+            "parsed": parsed,
+            "names": sorted(names, key=lambda n: (-n["files"], n["name"])),
+        })
+    return sorted(rows, key=lambda r: (-r["files"], r["label"]))
 
 
 # Summary page status circles. Diameter is percentage + 40px, so the smallest

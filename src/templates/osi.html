@@ -123,24 +123,31 @@
                     <h2 class="text-2xl font-bold text-gray-900 mb-4">
                         Dependency Files and Coverage
                     </h2>
-                    {% set coverage_gaps = commentary and (commentary['no_parser'] or commentary['not_a_source'] or commentary['not_scanned']) %}
-                    {% set toggle_label = "explain why" if coverage_gaps else "show details" %}
-                    <p class="text-gray-700 text-lg">
-                        {{ file_number }} dependency files found.
-                    </p>
-                    {% include '_unsupported_files_warning.html' %}
-                    <p class="mt-1">
-                        <a
+                    {# "explain why" has something to say when a file has no parser or is not a
+                       package source. Only "not yet scanned" is explained by its own "show how". #}
+                    {% set has_why = unsupported or (commentary and (commentary['no_parser'] or commentary['not_a_source'])) %}
+                    {% set not_scanned = commentary and commentary['not_scanned'] %}
+                    {% set toggle_label = "explain why" if has_why else "show details" %}
+                    {% set coverage_toggle_link %}<a
                             href="#coverage_details"
                             id="coverage_toggle"
                             role="button"
                             aria-expanded="false"
                             aria-controls="coverage_details"
                             data-label="{{ toggle_label }}"
-                            class="text-sm text-blue-600 hover:text-blue-800 underline"
-                            >{{ toggle_label }}</a
-                        >
+                            class="ml-2 text-sm text-blue-600 hover:text-blue-800 underline"
+                            >{{ toggle_label }}</a>{% endset %}
+                    <p class="text-gray-700 text-lg">
+                        {{ file_number }} dependency files found.
                     </p>
+                    {% if unsupported %}
+                    {# The count, with the toggle beside it; the explanation is in #coverage_details #}
+                    {% set unsupported_toggle = coverage_toggle_link %}
+                    {% include '_unsupported_files_warning.html' %}
+                    {% elif has_why or not not_scanned %}
+                    <p class="mt-1">{{ coverage_toggle_link }}</p>
+                    {% endif %}
+                    {% if has_why or not not_scanned %}
                     <script>
                         // Bound here, not in $(document).ready: on the
                         // all-repos page the file table below is tens of MB
@@ -159,8 +166,13 @@
                         })();
                     </script>
                     <div id="coverage_details" class="mt-4 hidden">
-                    {% if coverage_gaps %}
-                        {% if commentary['no_parser'] %}
+                    {% if unsupported %}
+                    <p class="text-gray-700 mb-3">
+                        {% include '_unsupported_files_detail.html' %}
+                    </p>
+                    {% endif %}
+                    {% if has_why %}
+                        {% if commentary and commentary['no_parser'] %}
                         <p class="text-gray-700 mb-2">Dependencies not extracted, format not currently supported:</p>
                         <ul class="list-disc list-inside text-gray-700 mb-3">
                             {% for label, types in commentary['no_parser'].items() %}
@@ -171,7 +183,7 @@
                             {% endfor %}
                         </ul>
                         {% endif %}
-                        {% if commentary['not_a_source'] %}
+                        {% if commentary and commentary['not_a_source'] %}
                         <p class="text-gray-700 mb-2">Recognised, but not scanned for packages:</p>
                         <ul class="list-disc list-inside text-gray-700 mb-3">
                             {% for label, types in commentary['not_a_source'].items() %}
@@ -182,20 +194,45 @@
                             {% endfor %}
                         </ul>
                         {% endif %}
-                        {% if commentary['not_scanned'] %}
-                        <p class="text-gray-700">
-                            {{ commentary['not_scanned'] }} supported file{{ 's' if commentary['not_scanned'] != 1 else '' }} not yet scanned.
-                        </p>
-                        <p class="mt-3 font-medium text-gray-700">To fix, run:</p>
-                        <pre id="not_scanned_fix" class="mt-1 p-2 bg-white border border-gray-200 rounded font-mono text-xs overflow-x-auto">{{ osi_cmd }}    # sync all supported dependencies
-or
-cd {{ repo_dir }}
-kospex sca -save &lt;path to dependency file&gt;    # sync a single file</pre>
-                        {% endif %}
                     {% else %}
                         <p class="text-gray-700">All discovered dependency files have extracted details.</p>
                     {% endif %}
                     </div>
+                    {% endif %}
+                    {% if not_scanned %}
+                    <p id="not_scanned_line" class="mt-3 text-sm text-gray-700">
+                        <span class="font-medium text-orange-800">{{ '{:,}'.format(not_scanned) }} supported file{{ 's' if not_scanned != 1 }} not yet scanned</span><a
+                            href="#fix_details"
+                            id="fix_toggle"
+                            role="button"
+                            aria-expanded="false"
+                            aria-controls="fix_details"
+                            class="ml-2 text-blue-600 hover:text-blue-800 underline"
+                            >show how</a>
+                    </p>
+                    <script>
+                        // Plain JS before the table, for the same reason as
+                        // coverage_toggle above.
+                        (function () {
+                            const toggle = document.getElementById("fix_toggle");
+                            toggle.addEventListener("click", function (e) {
+                                e.preventDefault();
+                                const details = document.getElementById("fix_details");
+                                const expanded = toggle.getAttribute("aria-expanded") === "true";
+                                details.classList.toggle("hidden", expanded);
+                                toggle.setAttribute("aria-expanded", String(!expanded));
+                                toggle.textContent = expanded ? "show how" : "hide";
+                            });
+                        })();
+                    </script>
+                    <div id="fix_details" class="mt-2 hidden">
+                        <p class="font-medium text-gray-700">To fix, run:</p>
+                        <pre id="not_scanned_fix" class="mt-1 p-2 bg-white border border-gray-200 rounded font-mono text-xs overflow-x-auto">{{ osi_cmd }}    # sync all supported dependencies
+or
+cd {{ repo_dir }}
+kospex sca -save &lt;path to dependency file&gt;    # sync a single file</pre>
+                    </div>
+                    {% endif %}
                 </div>
             </div>
 
@@ -215,41 +252,31 @@ kospex sca -save &lt;path to dependency file&gt;    # sync a single file</pre>
                         >
                             <thead class="bg-gray-50">
                                 <tr>
-                                    <th
-                                        class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                                    >
-                                        File
-                                    </th>
-                                    <th
-                                        class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"
-                                    >
-                                        # Files
-                                    </th>
-                                    <th
-                                        class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"
-                                    >
-                                        # Repos
-                                    </th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">File type</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ecosystem</th>
+                                    <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"># Files</th>
+                                    <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"># Repos</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Parsed by kospex?</th>
                                 </tr>
                             </thead>
                             <tbody class="bg-white divide-y divide-gray-200">
-                                {% for row in dep_files %}
-                                <tr class="hover:bg-gray-50">
-                                    <td
-                                        class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"
-                                    >
-                                        {{ row.get('Filename',"-") }}
+                                {% for row in file_types %}
+                                <tr class="hover:bg-gray-50 align-top">
+                                    <td class="px-6 py-4 text-sm text-gray-900" data-order="{{ row.label }}">
+                                        {# Native <details>: no script, and DataTables search also matches a name inside it #}
+                                        <details>
+                                            <summary class="cursor-pointer">{{ row.label }}</summary>
+                                            <ul class="mt-2 max-h-48 overflow-y-auto text-xs text-gray-600">
+                                                {% for n in row.names %}
+                                                <li>{{ n.name }} &mdash; {{ n.files }} file{{ 's' if n.files != 1 else '' }}, {{ n.repos }} repo{{ 's' if n.repos != 1 else '' }}</li>
+                                                {% endfor %}
+                                            </ul>
+                                        </details>
                                     </td>
-                                    <td
-                                        class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right"
-                                    >
-                                        {{ row.get('number', "-") }}
-                                    </td>
-                                    <td
-                                        class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right"
-                                    >
-                                        {{ row.get('repos',"-") }}
-                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ row.ecosystem or "-" }}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">{{ row.files }}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">{{ row.repos }}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ row.parsed }}</td>
                                 </tr>
                                 {% endfor %}
                             </tbody>

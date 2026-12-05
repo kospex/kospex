@@ -1,0 +1,6 @@
+{# The "why" behind the unsupported-files warning: no parser, so packages are not shown, plus the
+   most common names. Expects `unsupported`; see KospexWeb.unsupported_dependency_files(). #}
+{% if unsupported %}
+kospex has no parser for them yet, so their packages are not shown:
+{% for name, n in unsupported.by_name.items() %}{% if loop.index <= 5 %}<span class="font-mono">{{ name }}</span> ({{ '{:,}'.format(n) }}){% if not loop.last and loop.index < 5 %}, {% endif %}{% endif %}{% endfor %}{% if unsupported.by_name | length > 5 %} and {{ unsupported.by_name | length - 5 }} more{% endif %}.
+{% endif %}
