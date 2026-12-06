@@ -80,8 +80,8 @@ def test_not_found_is_200_with_the_warning(db):
     assert 'href="/osi/"' in response.body.decode()
 
 
-@pytest.mark.parametrize("query", [{}, {"name": "x"}, {"ecosystem": "npm"},
-                                   {"ecosystem": "nope", "name": "x"}])
+@pytest.mark.parametrize("query", [{}, {"ecosystem": "npm"}, {"ecosystem": "nope", "name": "x"},
+                                   {"name": "express", "download": "true"}])
 def test_missing_or_unknown_parameters_are_400(db, query):
     with pytest.raises(HTTPException) as error:
         _call(query)
@@ -98,6 +98,45 @@ def test_unknown_repo_is_404(db):
     with pytest.raises(HTTPException) as error:
         _call({"ecosystem": "npm", "name": "express"}, id="github.com~acme~nope")
     assert error.value.status_code == 404
+
+
+def test_not_found_offers_a_search_of_every_ecosystem(db):
+    html = _html("typing_extensions")
+    box = html.split('id="try_all_ecosystems"')[1].split("</div>")[0]
+    assert "Package typing_extensions not found for ecosystem npm" in _text(box)
+    assert "search all ecosystems" in _text(box)
+    assert 'href="/dependencies/package/?name=typing_extensions"' in box
+
+
+def test_found_package_has_no_search_offer(db):
+    assert 'id="try_all_ecosystems"' not in _html()
+
+
+def test_the_search_offer_escapes_the_name(db):
+    html = _html("<img src=y>")
+    assert "<img src=y>" not in html
+    assert "name=%3Cimg+src%3Dy%3E" in html.split('id="try_all_ecosystems"')[1]
+
+
+def test_name_alone_searches_every_ecosystem(db):
+    _add(db, dep(B, "requirements.txt", "pypi", "express", "1.0"))
+    response = _call({"name": "express"})
+    html = response.body.decode()
+    table = _table(html, "matches_table")
+    assert "npm" in table and "pypi" in table and "cargo" not in table
+    assert f'href="/dependencies/package/?ecosystem=npm&amp;name=express"' in table
+    assert "2 ecosystems" in _text(html)
+
+
+def test_name_alone_with_no_match_says_so(db):
+    text = _text(_call({"name": "no-such-package"}).body.decode())
+    assert "not found in any ecosystem" in text
+    assert "Not listed does not mean not exposed." in text
+
+
+def test_name_search_keeps_the_scope(db):
+    html = _call({"name": "express"}, id=A).body.decode()
+    assert f'href="/dependencies/package/{A}?ecosystem=npm&amp;name=express"' in html
 
 
 def test_version_filter_narrows_the_table_but_not_the_header(db):

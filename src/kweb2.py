@@ -2358,6 +2358,32 @@ def commit_history(request: Request, repo_id: str):
 
 
 # Declared before /dependencies/{id}, which would otherwise read "package" as a scope.
+def _package_search(request, kquery, params, id, name):
+    """The ecosystems in scope that have a package of this name."""
+    matches = []
+    for candidate in package_types():
+        try:
+            candidate_rows = kquery.package_rows(params, candidate, name)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if candidate_rows:
+            usage = package_summary.package_usage(candidate_rows)
+            matches.append({"ecosystem": candidate, "repos": usage["repos"],
+                            "versions": usage["versions"], "usages": usage["usages"],
+                            "url": package_summary.package_url(id, candidate, name)})
+    context = {
+        "ecosystem": None, "name": name, "version": None, "search": True,
+        "found": False, "matches": matches,
+        "unread": package_summary.unread_files(
+            kquery.get_dependency_files(request_id=params),
+            kquery.extraction_outcomes(params)),
+        "freshness": None,
+        "osi_url": f"/osi/{id}" if id else "/osi/",
+        **KospexWeb.scope_context(params, "Package"),
+    }
+    return templates.TemplateResponse(request, "dependencies_package.html", context)
+
+
 @app.get("/dependencies/package/", response_class=HTMLResponse)
 @app.get("/dependencies/package/{id}", response_class=HTMLResponse)
 def dependencies_package(
@@ -2368,13 +2394,18 @@ def dependencies_package(
     """Every repository and file in scope using one package; download=true gives
     the repository table as CSV."""
     try:
-        if ecosystem not in package_types() or not name:
+        if not name or (ecosystem and ecosystem not in package_types()):
             raise HTTPException(
                 status_code=400,
-                detail=f"Give a name and an ecosystem ({', '.join(package_types())}).")
+                detail=f"Give a name, and an ecosystem ({', '.join(package_types())}) "
+                       "to see every use of it.")
+        if not ecosystem and download:
+            raise HTTPException(status_code=400, detail="Choose an ecosystem to download.")
         params = KospexWeb.get_id_params(id)
         _require_known_scope(params, id)
         kquery = KospexQuery()
+        if not ecosystem:
+            return _package_search(request, kquery, params, id, name)
         try:
             found_rows = kquery.package_rows(params, ecosystem, name)
         except ValueError as exc:
@@ -2434,6 +2465,7 @@ def dependencies_package(
             "csv_url": package_summary.package_url(
                 id, ecosystem, name, version=version, download="true"),
             "all_url": package_summary.package_url(id, ecosystem, name),
+            "all_ecosystems_url": package_summary.package_url(id, None, name),
             **KospexWeb.scope_context(params, "Package"),
         }
         return templates.TemplateResponse(request, "dependencies_package.html", context)

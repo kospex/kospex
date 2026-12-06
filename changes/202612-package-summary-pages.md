@@ -85,6 +85,9 @@ All pages share these. They belong in one pure module,
 - **A bound is not a version** (added after review): where the recorded version is
   only a ceiling or an exclusion in the declaration (`<7`, `!=2.0`), it counts as no
   version and its advisory count as unknown.
+- **Search by name** (added after use): `?name=` with no ecosystem lists the ecosystems in
+  scope that have a package of that name, each linking to its page. A package not found
+  for an ecosystem offers this search. No CSV until an ecosystem is chosen.
 - **Package** is (ecosystem, name). The same name in two ecosystems is two packages.
   *Builder-level call:* PyPI names are matched under PEP 503 normalisation and NuGet
   names ignoring case, for both grouping and search.

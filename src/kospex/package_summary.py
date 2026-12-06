@@ -200,6 +200,7 @@ def package_url(scope_id, ecosystem, name, **extra):
     """The package page for one package in a scope. Names are repository text and
     can hold '/', '@', '&' or ':', so everything is URL-encoded."""
     path = "/dependencies/package/" + (quote(scope_id, safe="~") if scope_id else "")
-    query = {"ecosystem": ecosystem, "name": name,
+    # No ecosystem searches every one for the name
+    query = {**({"ecosystem": ecosystem} if ecosystem else {}), "name": name,
              **{key: value for key, value in extra.items() if value}}
     return f"{path}?{urlencode(query)}"

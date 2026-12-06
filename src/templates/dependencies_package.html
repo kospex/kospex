@@ -23,7 +23,7 @@
             <div class="bg-white border border-gray-200 rounded-lg shadow-sm mb-8">
                 <div class="p-6">
                     {% if git_server %}{% include '_breadcrumb.html' %}{% endif %}
-                    <h1 class="text-3xl font-bold text-gray-900 break-all">{{ ecosystem }} / {{ name }}</h1>
+                    <h1 class="text-3xl font-bold text-gray-900 break-all">{{ ecosystem or 'all ecosystems' }} / {{ name }}</h1>
                     {% include '_scope_label.html' %}
                     {% if found %}
                     <p class="mt-2 text-lg text-gray-900">
@@ -33,6 +33,11 @@
                     <p class="text-sm text-gray-600">{{ plural(usage.first_party, 'first-party reference') }}, not counted</p>
                     {% endif %}
                     <p class="mt-2 text-sm"><a href="{{ csv_url }}" class="{{ link }}">Download CSV</a></p>
+                    {% elif search %}
+                    <p class="mt-2 text-lg text-gray-900">
+                        {% if matches %}Found in {{ plural(matches | length, 'ecosystem') }}.
+                        {% else %}<span id="not_found">This package was not found in any ecosystem in this scope.</span>{% endif %}
+                    </p>
                     {% else %}
                     <p id="not_found" class="mt-2 text-lg text-gray-900">This package was not found in this scope.</p>
                     {% endif %}
@@ -58,6 +63,36 @@
                     {% endif %}
                 </div>
             </div>
+
+            {% if not search and not found %}
+            <div id="try_all_ecosystems" class="bg-white border border-gray-200 rounded-lg shadow-sm mb-8">
+                <div class="p-6 text-gray-900">
+                    Package <span class="font-mono">{{ name }}</span> not found for ecosystem <span class="font-mono">{{ ecosystem }}</span>.
+                    Would you like to <a href="{{ all_ecosystems_url }}" class="{{ link }}">search all ecosystems</a> for this package?
+                </div>
+            </div>
+            {% endif %}
+
+            {% if search and matches %}
+            <div class="bg-white border border-gray-200 rounded-lg shadow-sm mb-8">
+                <div class="p-6 overflow-x-auto">
+                    <h2 class="text-2xl font-bold text-gray-900 mb-4">Ecosystems</h2>
+                    <table id="matches_table" class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50"><tr>
+                            <th class="{{ th }}">Ecosystem</th><th class="{{ th }}">Repos</th><th class="{{ th }}">Versions</th><th class="{{ th }}">Usages</th>
+                        </tr></thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+                            {% for m in matches %}
+                            <tr>
+                                <td class="{{ td }}"><a href="{{ m.url }}" class="{{ link }}">{{ m.ecosystem }}</a></td>
+                                <td class="{{ td }}">{{ m.repos }}</td><td class="{{ td }}">{{ m.versions }}</td><td class="{{ td }}">{{ m.usages }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endif %}
 
             {% if found %}
             <div class="bg-white border border-gray-200 rounded-lg shadow-sm mb-8">

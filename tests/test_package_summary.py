@@ -150,3 +150,8 @@ def test_a_range_whose_lowest_version_is_known_keeps_it(declared, resolved):
     row = _r(package_type="pypi", file_path="pyproject.toml", package_version=declared,
              resolved_version=resolved, version_kind="bounded", advisories=2)
     assert (ps.version_key(row), ps.advisory_count(row)) == (resolved, 2)
+
+
+def test_package_url_without_an_ecosystem_searches_by_name():
+    assert ps.package_url(None, None, "requests") == \
+        "/dependencies/package/?name=requests"

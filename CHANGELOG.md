@@ -10,7 +10,8 @@ No database migration.
 
 - **Package page** (`/dependencies/package/...`) lists every repository and file using
   one package, with the versions in use, how each version is known, and a CSV download.
-  Package names on `/dependencies/` link to it.
+  Package names on `/dependencies/` link to it. A package not found for an ecosystem
+  offers a search of every ecosystem, and `?name=` alone lists the ecosystems that have it.
 - The dependencies page for one file shows the date of its last commit, with the author
   and committer email.
 
