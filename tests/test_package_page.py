@@ -126,6 +126,10 @@ def test_name_alone_searches_every_ecosystem(db):
     assert "npm" in table and "pypi" in table and "cargo" not in table
     assert f'href="/dependencies/package/?ecosystem=npm&amp;name=express"' in table
     assert "2 ecosystems" in _text(html)
+    # the repo count leads to the table of repositories using it
+    npm_row = [r for r in table.split("<tr>") if "npm" in r][0]
+    assert 'href="/dependencies/package/?ecosystem=npm&amp;name=express#where_used"' in npm_row
+    assert ">3</a>" in npm_row
 
 
 def test_name_alone_with_no_match_says_so(db):
