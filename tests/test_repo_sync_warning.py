@@ -71,6 +71,17 @@ def test_a_recent_sync_is_not_warned_about(db):
     assert 'id="sync_warning"' not in _html(db, A, recent)
 
 
+@pytest.mark.parametrize("repo_id", [
+    "github.com~acme~nope",
+    "github.com~acme~x;touch${IFS}/tmp/pwned",
+    "github.com~acme~$(id)"])
+def test_a_repository_not_in_the_database_gets_no_fix_command(db, repo_id):
+    """The id comes from the request path and the warning tells the user to paste
+    a command, so an unknown id must never be echoed into it (CWE-77)."""
+    from kospex_query import KospexQuery
+    assert kweb2._sync_warning(KospexQuery(), repo_id) is None
+
+
 def _repo_html(db, last_sync):
     db.execute(f"UPDATE {KospexSchema.TBL_REPOS} SET last_sync = ? WHERE _repo_id = ?",
                [last_sync, A])

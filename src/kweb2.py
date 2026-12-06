@@ -1219,6 +1219,11 @@ def _sync_warning(kquery, repo_id):
     """What a repository page needs to warn that the repository's last sync is
     older than the dependency warning's period, or None when it is recent."""
     repo = next(iter(kquery.get_repos(repo_id=repo_id)), None)
+    # The id comes from the request path and the warning tells the user to paste a
+    # command built from it: an unknown repository gets no warning (CWE-77), and a
+    # known one is shown only if it is a plain id.
+    if repo is None or KospexWeb.safe_scope_id(repo_id, None) is None:
+        return None
     sync = KospexWeb.repo_sync_freshness(repo)
     return {**sync, "repo_id": repo_id} if sync["stale"] else None
 
