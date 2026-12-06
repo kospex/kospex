@@ -2,12 +2,15 @@
 
 ## Supported Versions
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 0.2.x   | :white_check_mark: |
-| 0.1.x   | :x:                |
+Only the latest release of Kospex is supported for security fixes.
 
-**Note**: Kospex is currently in active development. Security updates are provided for the latest release only, rolling forward.
+| Version            | Supported          |
+| ------------------ | ------------------ |
+| Latest release     | :white_check_mark: |
+| Any earlier release | :x:               |
+
+Fixes ship in a new release and are not backported. Upgrade to the
+[latest release](https://github.com/kospex/kospex/releases/latest) to receive them.
 
 ## Reporting Security Vulnerabilities
 
@@ -140,7 +143,8 @@ Kospex employs multiple layers of automated security testing:
 - **Cross-Site Scripting (XSS)**: Jinja2 templates with automatic escaping enabled.
 - **Authentication**: a single-user passphrase login with an in-memory session cookie,
   and an optional bearer token for `/api/`. Requests other than `GET`, `HEAD` and
-  `OPTIONS` must send a matching `Origin` header unless they carry the bearer token.
+  `OPTIONS` must send a matching `Origin` header, unless they are `/api/` requests carrying
+  the bearer token.
   It is for local use on loopback only.
 
 ## Deployment Security Recommendations
@@ -242,4 +246,4 @@ Kospex employs multiple layers of automated security testing:
 
 ---
 
-*This security policy is updated regularly. Last updated: 2026-12-05
+*This security policy is updated regularly. Last updated: 2026-12-06
