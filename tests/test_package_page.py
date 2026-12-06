@@ -107,6 +107,12 @@ def test_version_filter_narrows_the_table_but_not_the_header(db):
     assert B in usage and A not in usage
 
 
+def test_a_selected_version_is_the_only_one_in_the_versions_table(db):
+    assert "4.0.0" in _table(_html(), "versions_table")
+    versions = _table(_html(version="5.0.0"), "versions_table")
+    assert "5.0.0" in versions and "4.0.0" not in versions
+
+
 def test_version_filter_matching_nothing_renders(db):
     html = _html(version="9.9.9")
     assert "<td" not in _table(html, "usage_table").split("<tbody")[1]

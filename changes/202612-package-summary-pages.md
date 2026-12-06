@@ -171,7 +171,8 @@ blueprint  ^4.7.9   range (lowest)  dev         3           ...            packa
 ```
 
 - Shows every row, transitive included.
-- The version table comes first and filters the repository table (`&version=`).
+- The version table comes first and filters the repository table (`&version=`). With a
+  version selected, the version table shows only that version.
 - **Repo activity** is `development_status()` of the repository's last commit.
 - **File** links to `/dependencies/{repo_id}?file_path=`.
 - Advisory counts are as of the last check; show the page's "Last checked" freshness

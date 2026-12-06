@@ -2415,7 +2415,8 @@ def dependencies_package(
         version_rows = [
             {**v, "url": package_summary.package_url(id, ecosystem, name, version=v["version"])
              if v["version"] else None}
-            for v in usage["by_version"]]
+            for v in usage["by_version"]
+            if not version or v["version"] == version]
         context = {
             "ecosystem": ecosystem,
             "name": name,
