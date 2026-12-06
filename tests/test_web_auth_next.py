@@ -15,6 +15,7 @@ from kospex import web_auth
 PASSPHRASE = "test-passphrase-1"  # the kweb_auth fixture's value (conftest.py)
 ORIGIN = {"origin": "http://localhost:8000"}
 FORM = {"content-type": "application/x-www-form-urlencoded"}
+OFFSITE = "//evil.example.com"
 
 GOOD = ["/", "/repos/", "/repos/?status=active&x=a%20b", "/repo/github.com~acme~api",
         "/dependencies/package/x?q=//evil.example.com", "/login-help"]
@@ -132,10 +133,10 @@ def warnings_log(caplog):
 
 
 def test_a_refused_next_is_logged_once_per_request(kweb_auth, warnings_log):
-    login("//evil.example.com")
+    login(OFFSITE)
     records = [r for r in warnings_log.records if "open redirect" in r.getMessage()]
     assert len(records) == 1
-    assert "//evil.example.com" in records[0].getMessage()
+    assert records[0].getMessage().endswith("value=" + ascii(OFFSITE))
 
 
 def test_a_missing_or_good_next_is_not_logged(kweb_auth, warnings_log):
@@ -146,8 +147,8 @@ def test_a_missing_or_good_next_is_not_logged(kweb_auth, warnings_log):
 
 
 def test_a_refused_next_on_the_login_page_is_logged(kweb_auth, warnings_log):
-    call(kweb2.app, "GET", "/login?next=" + quote("//evil.example.com", safe=""))
-    assert any("//evil.example.com" in r.getMessage() for r in warnings_log.records)
+    call(kweb2.app, "GET", "/login?next=" + quote(OFFSITE, safe=""))
+    assert any(r.getMessage().endswith("value=" + ascii(OFFSITE)) for r in warnings_log.records)
 
 
 def test_log_forging_is_neutralised(kweb_auth, warnings_log):
