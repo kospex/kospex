@@ -48,7 +48,7 @@
                     <p id="last_commit" class="mb-4 text-sm text-gray-700">
                         {% if last_commit %}
                         Last commit <span class="font-mono">{{ last_commit.committer_when }}</span>
-                        · Author <span class="font-mono">{{ last_commit.author_email }}</span>
+                        · Author {% if last_commit.author_email %}<a href="/developer/?author_email={{ last_commit.author_email | urlencode }}" class="font-mono text-blue-600 hover:text-blue-800 underline">{{ last_commit.author_email }}</a>{% else %}<span class="font-mono">unknown</span>{% endif %}
                         · Committer <span class="font-mono">{{ last_commit.committer_email }}</span>
                         {% else %}
                         Last commit: not found in the synced commit history.

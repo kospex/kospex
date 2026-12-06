@@ -47,6 +47,25 @@ def test_file_view_shows_that_files_last_commit(db):
     assert "old@example.com" not in block
 
 
+def test_author_email_links_to_the_developer_page(db):
+    block = _html(A, "package.json").split('id="last_commit"')[1].split("</p>")[0]
+    assert 'href="/developer/?author_email=%3Cb%3E%40example.com"' in block
+
+
+@pytest.mark.parametrize("email", [
+    '"><script>alert(1)</script>@example.com', "a&b=c#d+e@example.com",
+    "javascript:alert(1)", "x@example.com' onmouseover='alert(1)"])
+def test_a_hostile_author_email_cannot_break_out_of_the_link(db, email):
+    db[KospexSchema.TBL_COMMITS].update((A, "newest"), {"author_email": email})
+    html = _html(A, "package.json")
+    block = html.split('id="last_commit"')[1].split("</p>")[0]
+    assert "alert(1)</script>" not in html and "<script>alert" not in html
+    assert "<script" not in block and "onmouseover='" not in block
+    href = block.split('href="')[1].split('"')[0]
+    assert href.startswith("/developer/?author_email=")
+    assert not set(href.split("=", 1)[1]) & set("\"'<>&# ")
+
+
 def test_file_with_no_commits_says_so(db):
     block = _html(A, "no/such.json").split('id="last_commit"')[1].split("</p>")[0]
     assert "not found" in block
