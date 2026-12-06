@@ -71,6 +71,25 @@ def test_a_recent_sync_is_not_warned_about(db):
     assert 'id="sync_warning"' not in _html(db, A, recent)
 
 
+def _repo_html(db, last_sync):
+    db.execute(f"UPDATE {KospexSchema.TBL_REPOS} SET last_sync = ? WHERE _repo_id = ?",
+               [last_sync, A])
+    request = Request({"type": "http", "method": "GET", "path": f"/repo/{A}",
+                       "headers": [], "query_string": b"", "app": kweb2.app})
+    return kweb2.repo(request, repo_id=A).body.decode()
+
+
+def test_the_repository_page_warns_about_an_old_sync(db):
+    html = _repo_html(db, "2026-11-22T17:45:50+11:00")
+    assert f"kgit pull {A}" in _warning(html)
+    # under the name and "Repository", before the commit summary
+    assert html.index('id="sync_warning"') < html.index("Commit Summary")
+
+
+def test_the_repository_page_has_no_warning_after_a_recent_sync(db):
+    assert 'id="sync_warning"' not in _repo_html(db, datetime.now(timezone.utc).isoformat())
+
+
 def test_other_scopes_have_no_sync_warning(db):
     request = Request({"type": "http", "method": "GET", "path": "/dependencies/",
                        "headers": [], "query_string": b"", "app": kweb2.app})

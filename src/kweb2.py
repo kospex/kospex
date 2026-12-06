@@ -1215,6 +1215,14 @@ def repos(request: Request, id: Optional[str] = None):
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
+def _sync_warning(kquery, repo_id):
+    """What a repository page needs to warn that the repository's last sync is
+    older than the dependency warning's period, or None when it is recent."""
+    repo = next(iter(kquery.get_repos(repo_id=repo_id)), None)
+    sync = KospexWeb.repo_sync_freshness(repo)
+    return {**sync, "repo_id": repo_id} if sync["stale"] else None
+
+
 @app.get("/repo/{repo_id}", response_class=HTMLResponse)
 def repo(request: Request, repo_id: str):
     """Display individual repository information"""
@@ -1255,6 +1263,7 @@ def repo(request: Request, repo_id: str):
                 "org_key": parsed["org_key"],
                 "repo": parsed["repo"],
                 "entity_type": "Repository",
+                "sync_warning": _sync_warning(kospex, repo_id),
                 "ranges": commit_ranges,
                 "email_domains": email_domains,
                 "landscape": techs,
@@ -2552,10 +2561,7 @@ def dependencies(
                 context["show_last_commit"] = True
                 context["last_commit"] = kquery.file_last_commit(repo_id, file_path)
         if repo_id := params.get("repo_id"):
-            repo = next(iter(kquery.get_repos(repo_id=repo_id)), None)
-            sync = KospexWeb.repo_sync_freshness(repo)
-            if sync["stale"]:
-                context["sync_warning"] = {**sync, "repo_id": repo_id}
+            context["sync_warning"] = _sync_warning(kquery, repo_id)
 
         return templates.TemplateResponse(request, "dependencies.html", context)
     except HTTPException:
