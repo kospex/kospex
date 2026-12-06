@@ -18,11 +18,19 @@ def db(tmp_path, monkeypatch):
         database[KospexSchema.TBL_COMMIT_FILES].insert(
             {"hash": sha, "_repo_id": repo_id, "file_path": path, "committer_when": when})
 
-    # 09:00+10:00 is earlier than 01:00 UTC, though it sorts later as text
     commit(A, "older", "2026-03-02T09:00:00+10:00", "old@example.com", "old@example.com")
     commit(A, "newest", "2026-03-02T01:00:00+00:00", "<b>@example.com", "merge@example.com")
     commit(A, "other", "2026-04-01T00:00:00+00:00", "x@example.com", "x@example.com", "go.mod")
     commit(B, "elsewhere", "2026-05-01T00:00:00+00:00", "y@example.com", "y@example.com")
+
+    def current(repo_id, path, sha, latest=1):
+        database[KospexSchema.TBL_FILE_METADATA].insert(
+            {"Provider": path, "hash": sha, "_repo_id": repo_id, "latest": latest})
+
+    # file_metadata names each file's own last commit. A file with no commit of its
+    # own is recorded against the repo's HEAD, which never changed it.
+    current(A, "package.json", "newest")
+    current(A, "uncommitted.json", "other")
     return database
 
 
@@ -42,6 +50,11 @@ def test_file_view_shows_that_files_last_commit(db):
 def test_file_with_no_commits_says_so(db):
     block = _html(A, "no/such.json").split('id="last_commit"')[1].split("</p>")[0]
     assert "not found" in block
+
+
+def test_a_file_recorded_against_head_is_not_given_the_head_commit(db):
+    block = _html(A, "uncommitted.json").split('id="last_commit"')[1].split("</p>")[0]
+    assert "not found" in block and "x@example.com" not in block
 
 
 def test_unfiltered_view_has_no_last_commit(db):

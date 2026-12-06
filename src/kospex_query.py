@@ -516,13 +516,19 @@ class KospexQuery:
 
     def file_last_commit(self, repo_id, file_path):
         """The latest commit that changed one file: when it was committed, and by
-        and for whom. None when no synced commit changed it."""
+        and for whom. None when no synced commit changed it.
+
+        file_metadata holds each file's own last-commit hash, so this is two index
+        lookups. commit_files has no index on a path, so a search there reads the
+        whole table. A file with no commit of its own is recorded against the
+        repo's HEAD; the commit_files join drops those rather than name HEAD."""
         sql = f"""
         SELECT c.hash, c.committer_when, c.author_email, c.committer_email
-        FROM {KospexSchema.TBL_COMMIT_FILES} cf
-        JOIN {KospexSchema.TBL_COMMITS} c ON c._repo_id = cf._repo_id AND c.hash = cf.hash
-        WHERE cf._repo_id = ? AND cf.file_path = ?
-        ORDER BY CAST(strftime('%s', cf.committer_when) AS INTEGER) DESC LIMIT 1
+        FROM {KospexSchema.TBL_FILE_METADATA} fm
+        JOIN {KospexSchema.TBL_COMMITS} c ON c._repo_id = fm._repo_id AND c.hash = fm.hash
+        JOIN {KospexSchema.TBL_COMMIT_FILES} cf
+          ON cf._repo_id = fm._repo_id AND cf.hash = fm.hash AND cf.file_path = fm.Provider
+        WHERE fm._repo_id = ? AND fm.Provider = ? AND fm.latest = 1
         """
         return next(self.kospex_db.query(sql, [repo_id, file_path]), None)
 
