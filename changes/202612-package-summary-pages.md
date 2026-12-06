@@ -79,6 +79,12 @@ All pages share these. They belong in one pure module,
 - **npm aliases** *(call)*: a row with `version_kind = 'alias'` counts as the target
   package (`npm_alias_target()`), not the alias name, and the drill-down shows the
   name it was written as. The alias name is not a package of its own.
+- **Known limit, npm aliases in lockfiles:** lockfile rows record the alias name and
+  not the target, so an aliased install is listed under the alias. The package page
+  says so. Fixing it needs the lockfile extractors to record the target.
+- **A bound is not a version** (added after review): where the recorded version is
+  only a ceiling or an exclusion in the declaration (`<7`, `!=2.0`), it counts as no
+  version and its advisory count as unknown.
 - **Package** is (ecosystem, name). The same name in two ecosystems is two packages.
   *Builder-level call:* PyPI names are matched under PEP 503 normalisation and NuGet
   names ignoring case, for both grouping and search.

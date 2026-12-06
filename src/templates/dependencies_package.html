@@ -48,6 +48,9 @@
                     </div>
                     {% endif %}
                     <p class="mt-3 text-sm text-gray-600">Only each repository's current branch is covered.</p>
+                    {% if ecosystem == 'npm' %}
+                    <p class="mt-1 text-sm text-gray-600">A package installed under an npm alias may be listed under the alias name when it was read from a lockfile.</p>
+                    {% endif %}
                     {% if freshness %}
                     <p id="last_checked" class="mt-1 text-sm {{ 'text-orange-700' if freshness.stale else 'text-gray-600' }}">
                         Last checked: {% if freshness.oldest %}<span class="font-mono">{{ freshness.oldest }} UTC</span>{% else %}unknown{% endif %}{% if freshness.oldest and freshness.never_checked %} ({{ freshness.never_checked }} with no check date){% endif %}{% if freshness.stale %}. Advisory counts may be out of date.{% endif %}
@@ -59,7 +62,8 @@
             {% if found %}
             <div class="bg-white border border-gray-200 rounded-lg shadow-sm mb-8">
                 <div class="p-6 overflow-x-auto">
-                    <h2 class="text-2xl font-bold text-gray-900 mb-4">Versions in use</h2>
+                    <h2 class="text-2xl font-bold text-gray-900 mb-2">Versions in use</h2>
+                    <p class="mb-4 text-sm text-gray-600">Versions are those declared or locked: for a range, the lowest version it allows, which is not necessarily what is installed.</p>
                     <table id="versions_table" class="min-w-full divide-y divide-gray-200">
                         <thead class="bg-gray-50"><tr>
                             <th class="{{ th }}">Version</th><th class="{{ th }}">Repos</th><th class="{{ th }}">Advisories</th>

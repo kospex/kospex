@@ -120,3 +120,33 @@ def test_unread_files_counts_each_reason_once():
     assert ps.unread_files(files, outcomes) == {
         "unreadable": 1, "never_examined": 1, "no_parser": 1, "total": 3}
     assert ps.unread_files(files[1:2], outcomes) is None
+
+
+@pytest.mark.parametrize("outcome", ["unsupported", "unclassified", "not_a_manifest"])
+def test_a_supported_file_with_a_stale_outcome_was_not_read(outcome):
+    files = [{"_repo_id": "r", "Provider": "uv.lock"}]
+    assert ps.unread_files(files, {"r": {"uv.lock": outcome}}) == {
+        "unreadable": 0, "never_examined": 1, "no_parser": 0, "total": 1}
+
+
+@pytest.mark.parametrize("eco,declared,resolved,kind", [
+    ("pypi", "<7", "7", "bounded"),
+    ("pypi", "<=5", "5", "bounded"),
+    ("pypi", "!=21.1.0", "21.1.0", "excluded"),
+    ("pypi", ">4", "4", "gte"),
+    ("npm", "<7", "7", "bounded")])
+def test_a_bound_that_is_not_a_floor_is_not_a_version(eco, declared, resolved, kind):
+    row = _r(package_type=eco, file_path="pyproject.toml", package_version=declared,
+             resolved_version=resolved, version_kind=kind, advisories=0)
+    assert ps.version_key(row) is None
+    assert ps.known_from(row) == "not stated"
+    # Any advisory count was looked up for that bound
+    assert ps.advisory_count(row) is None
+
+
+@pytest.mark.parametrize("declared,resolved", [
+    (">=1.0,<2", "1.0"), ("<4", "1.0.0"), (">4", "4.0.1"), ("!=2.0,>=1.0", "1.0")])
+def test_a_range_whose_lowest_version_is_known_keeps_it(declared, resolved):
+    row = _r(package_type="pypi", file_path="pyproject.toml", package_version=declared,
+             resolved_version=resolved, version_kind="bounded", advisories=2)
+    assert (ps.version_key(row), ps.advisory_count(row)) == (resolved, 2)

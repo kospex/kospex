@@ -158,3 +158,26 @@ def test_package_route_is_declared_before_the_scope_route():
     paths = [getattr(r, "path", None) for r in kweb2.app.routes]
     assert paths.index("/dependencies/package/{id}") < paths.index("/dependencies/{id}")
     assert paths.index("/dependencies/package/") < paths.index("/dependencies/{id}")
+
+
+ALIAS_NOTE = "may be listed under the alias name"
+
+
+@pytest.mark.parametrize("name", ["express", "no-such-package"])
+def test_npm_pages_state_the_lockfile_alias_limit(db, name):
+    assert ALIAS_NOTE in _text(_html(name))
+
+
+def test_other_ecosystems_do_not_mention_aliases(db):
+    assert ALIAS_NOTE not in _text(_html("requests", "pypi"))
+
+
+def test_a_lockfile_alias_row_stays_under_the_alias_name(db):
+    # Pins the known limit: lockfile rows don't record the alias target.
+    _add(db, dep(A, "yarn.lock", "npm", "react-is-18", "18.3.1"))
+    assert "1 repo · 1 version · 1 usage" in _text(_html("react-is-18"))
+    assert "not found in this scope" in _text(_html("react-is"))
+
+
+def test_version_table_says_a_range_counts_as_its_lowest(db):
+    assert "for a range, the lowest version it allows" in _text(_html())

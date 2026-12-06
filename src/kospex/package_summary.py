@@ -20,6 +20,10 @@ USE_NOT_STATED_TYPES = {"yarn-lock", "gradle-lockfile"}
 
 _FIRST_PARTY_KINDS = ("workspace", "link")
 _RANGE_KINDS = ("caret", "tilde", "gte", "bounded", "excluded")
+# The number after an operator that does not name an allowed minimum (`<`, `<=`,
+# `!=`, `>`), and after one that does.
+_BOUND_OPERAND = re.compile(r"(?:<=|<|!=|>(?!=))\s*v?(\d[\w.+*-]*)")
+_FLOOR_OPERAND = re.compile(r"(?:>=|==|~=|\^|~(?!=))\s*v?(\d[\w.+*-]*)")
 
 
 def normalise_name(ecosystem, name):
@@ -52,6 +56,15 @@ def _declared_version(row):
     return target[1] if target else row.get("package_version")
 
 
+def _is_only_a_bound(row, version):
+    """True when version is a number the declaration writes as a ceiling or an
+    exclusion: `<7` was recorded as 7, the one version it cannot be. A lookup
+    that evaluated the range records a version the range allows instead."""
+    declared = _declared_version(row) or ""
+    return (version in _BOUND_OPERAND.findall(declared)
+            and version not in _FLOOR_OPERAND.findall(declared))
+
+
 def version_key(row):
     """The version a row counts under, or None when it names no single version.
     Range operators are removed, so `^3.7.7` and `3.7.7` are one version."""
@@ -71,7 +84,9 @@ def version_key(row):
         if not declared:
             return None
         resolved = dependencies.clean_version_spec(declared, ecosystem)
-    return resolved if dependencies.is_concrete_version(resolved, ecosystem) else None
+    if not dependencies.is_concrete_version(resolved, ecosystem):
+        return None
+    return None if _is_only_a_bound(row, resolved) else resolved
 
 
 def _file_type(row):
@@ -120,7 +135,10 @@ def known_from(row):
 
 
 def advisory_count(row):
-    """The advisory count, or None when it was never looked up."""
+    """The advisory count, or None when it was never looked up, or was looked up
+    for a version the declaration only names as a bound."""
+    if _is_only_a_bound(row, row.get("resolved_version")):
+        return None
     value = row.get("advisories")
     return value if isinstance(value, int) else None
 
@@ -171,6 +189,9 @@ def unread_files(dependency_files, outcomes):
             counts["never_examined"] += 1
         elif outcome == "parse_error":
             counts["unreadable"] += 1
+        elif outcome not in ("extracted", "empty"):
+            # Recorded before kospex could parse this type, so not read since.
+            counts["never_examined"] += 1
     total = sum(counts.values())
     return {**counts, "total": total} if total else None
 
