@@ -2551,6 +2551,11 @@ def dependencies(
                 # A path names a file only within one repo
                 context["show_last_commit"] = True
                 context["last_commit"] = kquery.file_last_commit(repo_id, file_path)
+        if repo_id := params.get("repo_id"):
+            repo = next(iter(kquery.get_repos(repo_id=repo_id)), None)
+            sync = KospexWeb.repo_sync_freshness(repo)
+            if sync["stale"]:
+                context["sync_warning"] = {**sync, "repo_id": repo_id}
 
         return templates.TemplateResponse(request, "dependencies.html", context)
     except HTTPException:

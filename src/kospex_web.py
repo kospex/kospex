@@ -68,7 +68,28 @@ def _humanise_seconds(seconds):
             return f"{n} {unit}{'s' if n != 1 else ''}"
     return f"{seconds} second{'s' if seconds != 1 else ''}"
 
-def dependency_freshness(rows, max_age_days=2, now=None, cache_seconds=None):
+# How old dependency data can be before a page warns. The repository sync warning
+# uses the same period, so the two never disagree about what "old" means.
+DEPENDENCY_MAX_AGE_DAYS = 2
+
+
+def repo_sync_freshness(repo, max_age_days=DEPENDENCY_MAX_AGE_DAYS, now=None):
+    """Whether a repository's last sync is older than `max_age_days`.
+
+    Commits, file metadata and dependency rows only change when the repository is
+    synced, so a page showing them is as current as that sync. A repository that
+    was never synced, or whose date can't be read, is stale.
+    """
+    from kospex.staleness import parse_time
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    last_sync = (repo or {}).get("last_sync")
+    when = parse_time(last_sync)
+    stale = when is None or (now - when) > datetime.timedelta(days=max_age_days)
+    return {"last_sync": last_sync or None, "stale": stale, "max_age_days": max_age_days}
+
+
+def dependency_freshness(rows, max_age_days=DEPENDENCY_MAX_AGE_DAYS, now=None,
+                         cache_seconds=None):
     """
     Summarise dependency_data.last_checked over the rows a page shows.
     Reports the OLDEST check, so one stale file can't hide behind fresh ones.

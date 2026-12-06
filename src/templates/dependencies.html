@@ -55,6 +55,16 @@
                         {% endif %}
                     </p>
                     {% endif %}
+                    {% if sync_warning %}
+                    <div id="sync_warning" class="mb-4 p-3 bg-orange-50 border border-orange-200 rounded text-sm text-gray-700">
+                        <p class="font-medium text-orange-800">
+                            {% if sync_warning.last_sync %}This repository was last synced <span class="font-mono">{{ sync_warning.last_sync }}</span>, more than {{ sync_warning.max_age_days }} days ago.
+                            {% else %}This repository has never been synced.{% endif %}
+                            Its commits, files and dependencies may be out of date.
+                        </p>
+                        <p class="mt-1">To refresh, run: <span class="font-mono">kgit pull {{ sync_warning.repo_id }}</span></p>
+                    </div>
+                    {% endif %}
                     <p class="text-gray-600">Analysis of project dependencies and their maintenance and security status.</p>
                     {% set unsupported_toggle = reveal.link('unsupported_detail', 'explain why') %}
                     {% include '_unsupported_files_warning.html' %}

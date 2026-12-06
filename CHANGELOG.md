@@ -14,6 +14,8 @@ No database migration.
   offers a search of every ecosystem, and `?name=` alone lists the ecosystems that have it.
 - The dependencies page for one file shows the date of its last commit, with the author
   and committer email.
+- The dependencies page for one repository warns when its last sync is more than 2 days old
+  (the same period as the dependency check warning), with the command to refresh it.
 
 ### Changed
 
