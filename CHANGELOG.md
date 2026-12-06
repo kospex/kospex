@@ -31,6 +31,9 @@ No database migration.
   beside it, and a stale "Last checked" has "show how to fix" with the `krunner osi` and
   `kospex sca -save` commands, for the file when the page is narrowed to one.
 
+- **`/clear-cache` is now a `POST`.** It empties kweb's request cache, so a `GET` is
+  refused (CWE-650). As a write it needs a login and a matching `Origin`.
+
 ### Added
 
 - **`kweb2.use_external_auth()`** lets an application that mounts kweb handle
