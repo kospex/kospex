@@ -160,6 +160,9 @@
                     </div>
                 </div>
             </div>
+            {% else %}
+            <!-- Top 5 / 10 label only authors of non-merge commits -->
+            <p class="text-sm text-gray-700 mb-8">No non-merge commits in this repository.</p>
             {% endif %}
 
             <!-- Developer Status -->

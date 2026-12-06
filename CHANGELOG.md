@@ -39,6 +39,12 @@ No database migration.
 - **`kweb2.use_external_auth()`** lets an application that mounts kweb handle
   authentication itself.
 
+### Fixed
+
+- **kweb's key person page says why it has no list** for a repo whose only commits are
+  merges, instead of showing nothing at the top 5 or 10. The commit history page's link
+  to it now reads "Key Person".
+
 ## 0.6.2 - 2026-12-04
 
 ### Changed
