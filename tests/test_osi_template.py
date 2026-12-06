@@ -5,7 +5,7 @@ import kweb2
 def _render(context):
     tmpl = kweb2.templates.get_template("osi.html")
     base = {"request": None, "data": [], "file_number": 0,
-            "dep_files": [], "status": {},
+            "file_types": [], "status": {},
             "commentary": {"no_parser": {}, "not_a_source": {}, "not_scanned": 0},
             "status_days": {"active": 90, "aging": 180, "stale": 365}}
     base.update(context)
@@ -71,20 +71,41 @@ def test_coverage_toggle_is_wired_before_the_file_table():
     assert '$("#coverage_toggle")' not in html
 
 
-def test_unsupported_warning_visible_without_expanding_details():
+def _text(fragment):
+    import re
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", fragment))
+
+
+def test_unsupported_warning_is_a_count_with_explain_why_beside_it():
     import kospex_web as KospexWeb
     files = [{"_repo_id": "s~o~r", "Provider": p}
              for p in ("a/build.sbt", "b/build.sbt", "package.json")]
     _, commentary = KospexWeb.osi_extraction_view(files, extracted_keys=set())
     html = _render({"commentary": commentary, "file_number": 3,
                     "unsupported": KospexWeb.unsupported_dependency_files(files)})
-    # Outside the collapsed #coverage_details block
+    # Outside the collapsed #coverage_details block: the count and nothing else
     visible = html.split('id="coverage_details"')[0]
-    assert 'id="unsupported_files"' in visible
-    assert "build.sbt" in visible
-    assert ">explain why<" in html
-    # The toggle sits under the warning it explains
-    assert html.index('id="unsupported_files"') < html.index('id="coverage_toggle"')
+    line = visible.split('id="unsupported_files"')[1].split("</p>")[0]
+    assert "2 files not analysed" in _text(line)
+    # The toggle is on the same line as the count, not a paragraph of its own
+    assert 'id="coverage_toggle"' in line and ">explain why<" in line
+    assert "build.sbt" not in visible
+    assert "no parser for them yet" not in visible
+    assert " of 3 dependency files" not in _text(visible)
+    # The rest of the sentence is inside the collapsed block, with the names
+    details = _text(html.split('id="coverage_details"')[1])
+    assert "kospex has no parser for them yet, so their packages are not shown:" in details
+    assert "build.sbt (2)" in details
+
+
+def test_unsupported_count_is_singular_for_one_file():
+    import re
+    import kospex_web as KospexWeb
+    files = [{"_repo_id": "s~o~r", "Provider": "build.sbt"}]
+    html = _render({"file_number": 1,
+                    "unsupported": KospexWeb.unsupported_dependency_files(files)})
+    visible = re.sub(r"<[^>]+>", "", html.split('id="coverage_details"')[0])
+    assert "1 file not analysed" in visible
 
 
 def test_column_descriptions_match_development_status_bands():
@@ -158,3 +179,65 @@ def test_toggle_says_show_details_when_nothing_to_explain():
     html = _render({"file_number": 1, "unsupported": None})
     assert ">show details<" in html
     assert 'id="unsupported_files"' not in html
+
+
+def _types(*paths):
+    from kospex.dependencies.file_types import dependency_file_types
+    return dependency_file_types(
+        [{"_repo_id": "s~o~r", "Provider": p} for p in paths])
+
+
+def _summary_table(html):
+    return html.split('id="dep_summary"')[1].split("</table>")[0]
+
+
+def test_file_summary_is_one_row_per_type_with_names_inside():
+    table = _summary_table(_render({"file_types": _types("a/App.csproj", "b/Api.csproj")}))
+    body = table.split("<tbody")[1]
+    assert body.count("<tr") == 1
+    for heading in ("File type", "Ecosystem", "# Files", "# Repos", "Parsed by kospex?"):
+        assert heading in table
+    assert "<details" in body and "*.csproj" in body
+    assert "App.csproj" in body and "Api.csproj" in body
+    assert "nuget" in body
+
+
+def test_file_summary_empty_scope_renders():
+    table = _summary_table(_render({"file_types": []}))
+    assert "<tr" not in table.split("<tbody")[1]
+
+
+def test_file_names_are_escaped():
+    html = _render({"file_types": _types("x/<img src=x>.csproj")})
+    assert "<img src=x>" not in html
+    assert "&lt;img src=x&gt;.csproj" in html
+
+
+def test_not_scanned_is_its_own_line_with_show_how_revealing_the_fix():
+    commentary = {"no_parser": {"Package manifests": {"yarn.lock": 49}},
+                  "not_a_source": {}, "not_scanned": 2042}
+    html = _render({"commentary": commentary, "file_number": 5, "osi_cmd": "krunner osi s~o~r",
+                    "repo_dir": "$KOSPEX_CODE/s/o/r"})
+    line = html.split('id="not_scanned_line"')[1].split("</p>")[0]
+    assert "2,042 supported files not yet scanned" in _text(line)
+    assert 'id="fix_toggle"' in line and ">show how<" in line
+    # The fix is collapsed behind it, and no longer inside "explain why"
+    assert html.split('id="fix_details"')[1].startswith(' class="mt-2 hidden"')
+    assert "To fix, run:" in html.split('id="fix_details"')[1]
+    explain = html.split('id="coverage_details"')[1].split('id="not_scanned_line"')[0]
+    assert "not yet scanned" not in explain and "To fix" not in explain
+    # Bound before the file table, in plain JS, like the other toggle
+    assert html.index('getElementById("fix_toggle")') < html.index('id="myTable"')
+
+
+def test_not_scanned_line_absent_when_everything_is_scanned():
+    html = _render({"file_number": 5})
+    assert 'id="not_scanned_line"' not in html and 'id="fix_toggle"' not in html
+
+
+def test_not_scanned_alone_has_no_empty_explain_why():
+    commentary = {"no_parser": {}, "not_a_source": {}, "not_scanned": 7}
+    html = _render({"commentary": commentary, "file_number": 7, "osi_cmd": "krunner osi -all",
+                    "repo_dir": "$KOSPEX_CODE/SERVER/ORG/REPO"})
+    assert 'id="coverage_toggle"' not in html and 'id="coverage_details"' not in html
+    assert "7 supported files not yet scanned" in _text(html)

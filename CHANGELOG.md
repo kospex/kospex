@@ -20,6 +20,16 @@ No database migration.
   such as `kospex`, `kgit` or `kweb`, with every line commented out.
 - **The web tests and `tests/manual/web_crawl.py` log in**, and the tests fail if a
   running kweb refuses them.
+- **`/osi/` Dependency File Summary groups files by type** (for example every `*.csproj`
+  on one row), showing the ecosystem and whether kospex parses it. Expand a row for the
+  file names.
+- **`/osi/` coverage warning is shorter.** It now says "N files not analysed" with
+  "explain why" beside it, which shows the explanation and the most common file names.
+  "N supported files not yet scanned" is its own line, with "show how" revealing the
+  commands to run.
+- **`/dependencies/` warnings match `/osi/`.** "N files not analysed" has "explain why"
+  beside it, and a stale "Last checked" has "show how to fix" with the `krunner osi` and
+  `kospex sca -save` commands, for the file when the page is narrowed to one.
 
 ### Added
 

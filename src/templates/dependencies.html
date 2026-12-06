@@ -33,6 +33,7 @@
         </style>
     </head>
     <body class="bg-white">
+        {% import '_reveal.html' as reveal %}
         {% include '_header.html' %}
 
         <!-- Main content area -->
@@ -44,8 +45,14 @@
                     <h1 class="text-3xl font-bold text-gray-900">Dependencies</h1>
                     {% include '_scope_label.html' %}
                     <p class="text-gray-600">Analysis of project dependencies and their maintenance and security status.</p>
-                    {% set unsupported_link = osi_url %}
+                    {% set unsupported_toggle = reveal.link('unsupported_detail', 'explain why') %}
                     {% include '_unsupported_files_warning.html' %}
+                    {% if unsupported %}
+                    <div id="unsupported_detail" class="hidden mt-2 text-sm text-gray-700">
+                        {% include '_unsupported_files_detail.html' %}
+                        {% if osi_url %}See <a href="{{ osi_url }}" class="text-blue-600 hover:text-blue-800 underline">Open source inventory</a>.{% endif %}
+                    </div>
+                    {% endif %}
                     {% if not data and empty_state %}
                     <div id="no_dependencies" class="mt-4 p-4 bg-orange-50 border border-orange-200 rounded text-sm text-gray-700">
                         <p class="font-medium text-orange-800">{{ empty_state.title }}</p>
@@ -61,7 +68,7 @@
                     </div>
                     {% endif %}
                     {% if freshness %}
-                    <p id="last_checked" class="mt-3 text-sm text-gray-600 inline-flex items-center"
+                    <p id="last_checked" class="mt-3 text-sm text-gray-600 flex items-center"
                        title="Oldest last_checked of the dependencies shown{% if freshness.newest and freshness.newest != freshness.oldest %} (newest {{ freshness.newest }} UTC){% endif %}. Flagged when older than {{ freshness.max_age_days }} days or when any row has no check date.">
                         {% if freshness.stale %}
                         <svg class="h-4 w-4 mr-1 text-orange-400" fill="currentColor" viewBox="0 0 20 20" role="img" aria-label="Warning: dependency data may be out of date">
@@ -72,12 +79,28 @@
                             Last checked:
                             {% if freshness.oldest %}<span class="font-mono {{ 'text-orange-700' if freshness.stale }}">{{ freshness.oldest }} UTC</span>{% else %}<span class="text-orange-700">unknown</span>{% endif %}
                             {% if freshness.oldest and freshness.never_checked %}<span class="ml-1 text-orange-700">({{ freshness.never_checked }} with no check date)</span>{% endif %}
-                        </span>
+                        </span>{% if freshness.stale %}{{ reveal.link('fix_stale', 'show how to fix') }}{% endif %}
                     </p>
                     {% if freshness.cache_window %}
                     <p id="cache_note" class="mt-1 text-xs text-gray-500">
                         Version and advisory data from deps.dev is cached, so it may be up to {{ freshness.cache_window }} older than this date.
                     </p>
+                    {% endif %}
+                    {% if freshness.stale %}
+                    <div id="fix_stale" class="hidden mt-2 text-sm text-gray-700">
+                        <p class="font-medium">To fix, run:</p>
+                        {% if file_path %}
+                        <pre class="mt-1 p-2 bg-white border border-gray-200 rounded font-mono text-xs overflow-x-auto">cd {{ repo_dir }}
+kospex sca -save {{ file_arg }}    # check this file again
+or
+{{ osi_cmd }}    # check every dependency file again</pre>
+                        {% else %}
+                        <pre class="mt-1 p-2 bg-white border border-gray-200 rounded font-mono text-xs overflow-x-auto">{{ osi_cmd }}    # check every dependency file again
+or
+cd {{ repo_dir }}
+kospex sca -save {{ file_arg }}    # check a single file again</pre>
+                        {% endif %}
+                    </div>
                     {% endif %}
                     {% endif %}
                     {% if never_checked %}
@@ -98,6 +121,8 @@
                     {% endif %}
                 </div>
             </div>
+
+            {{ reveal.script() }}
 
             {% if data or not empty_state %}
             <!-- Dependencies Table -->

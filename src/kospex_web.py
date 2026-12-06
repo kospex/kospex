@@ -5,6 +5,7 @@ import re
 import shlex
 import kospex_schema as KospexSchema
 import kospex_utils as KospexUtils
+from kospex.dependencies.file_types import NOT_A_SOURCE_KINDS
 from kospex.extractors.registry import classify
 
 # Friendly labels for the classify() kinds shown in the /osi/ commentary.
@@ -16,8 +17,6 @@ _KIND_LABELS = {
     "sca_config": "SCA config",
     "lockfile": "Lockfiles",
 }
-# Kinds recognised but not a package source kospex scans (so not "awaiting a parser").
-_NOT_A_SOURCE_KINDS = {"sca_config", "lockfile"}
 
 
 def get_id_params(request_id,request_params=None):
@@ -221,6 +220,26 @@ def osi_fix_commands(scope_id, repo_id=None):
     }
 
 
+# A file path that is safe to paste into a shell as a bare word: no spaces, quotes, `;`, `|`, `$`
+# or backticks, and nothing a shell treats specially at the start (`-` an option, `~` or `=` an
+# expansion).
+_SAFE_FILE_ARG = re.compile(r"[A-Za-z0-9_@+./,:][A-Za-z0-9_@%+=:,./~-]*")
+_FILE_ARG_PLACEHOLDER = "<path to dependency file>"
+
+
+def dependency_fix_commands(scope_id, repo_id=None, file_path=None):
+    """
+    The /dependencies/ "To fix, run:" values: those of /osi/ (osi_cmd, repo_dir)
+    plus file_arg, the file to check again. file_path is a query parameter that
+    ends up in a command the user pastes into a shell (CWE-77), so anything but a
+    plain path becomes the placeholder.
+    """
+    fix = osi_fix_commands(scope_id, repo_id)
+    fix["file_arg"] = (file_path if file_path and _SAFE_FILE_ARG.fullmatch(file_path)
+                       else _FILE_ARG_PLACEHOLDER)
+    return fix
+
+
 def unsupported_dependency_files(dependency_files):
     """
     Summarise the dependency files kospex has no parser for yet, so their
@@ -229,7 +248,7 @@ def unsupported_dependency_files(dependency_files):
 
     Uses the rule behind the /osi/ "no parser yet" commentary in
     osi_extraction_view(): not supported, and not a kind kospex deliberately
-    does not scan for packages (_NOT_A_SOURCE_KINDS, e.g. go.sum checksums).
+    does not scan for packages (NOT_A_SOURCE_KINDS, e.g. go.sum checksums).
 
     dependency_files: file_metadata rows tagged as dependency files.
     Returns {"total", "count", "by_name": {basename: count}, most common first},
@@ -238,7 +257,7 @@ def unsupported_dependency_files(dependency_files):
     by_name = {}
     for f in dependency_files or []:
         result = classify(f.get("Provider") or "")
-        if result.supported or result.kind.value in _NOT_A_SOURCE_KINDS:
+        if result.supported or result.kind.value in NOT_A_SOURCE_KINDS:
             continue
         basename = os.path.basename(f.get("Provider") or "")
         by_name[basename] = by_name.get(basename, 0) + 1
@@ -439,7 +458,7 @@ def osi_extraction_view(files, extracted_keys):
         basename = os.path.basename(f.get("Provider") or "")
         kind = result.kind.value
         label = _KIND_LABELS.get(kind, kind)
-        bucket = not_a_source if kind in _NOT_A_SOURCE_KINDS else no_parser
+        bucket = not_a_source if kind in NOT_A_SOURCE_KINDS else no_parser
         bucket.setdefault(label, {})
         bucket[label][basename] = bucket[label].get(basename, 0) + 1
 

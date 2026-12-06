@@ -1,0 +1,27 @@
+{# A link that shows and hides the element whose id is `target`, which starts hidden.
+   Usage:  {% import '_reveal.html' as reveal %}
+           {{ reveal.link('fix_details', 'show how to fix') }} ... <div id="fix_details" class="hidden">
+           and one {{ reveal.script() }} after the last link, before any large table. #}
+{% macro link(target, label) -%}
+<a href="#{{ target }}" role="button" aria-expanded="false" aria-controls="{{ target }}" data-reveal="{{ target }}" data-label="{{ label }}" class="ml-2 text-sm text-blue-600 hover:text-blue-800 underline">{{ label }}</a>
+{%- endmacro %}
+
+{% macro script() -%}
+<script>
+    // Plain JS, bound where it is placed rather than in $(document).ready: a
+    // large table below can delay jQuery, and a ready handler would leave the
+    // links dead until then.
+    (function () {
+        document.querySelectorAll('[data-reveal]').forEach(function (toggle) {
+            toggle.addEventListener("click", function (e) {
+                e.preventDefault();
+                const details = document.getElementById(toggle.dataset.reveal);
+                const expanded = toggle.getAttribute("aria-expanded") === "true";
+                details.classList.toggle("hidden", expanded);
+                toggle.setAttribute("aria-expanded", String(!expanded));
+                toggle.textContent = expanded ? toggle.dataset.label : "hide";
+            });
+        });
+    })();
+</script>
+{%- endmacro %}

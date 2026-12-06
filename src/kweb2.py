@@ -37,6 +37,7 @@ import kospex_schema as KospexSchema
 import kospex_stats as KospexStats
 import kospex_utils as KospexUtils
 import kospex_web as KospexWeb
+from kospex.dependencies.file_types import dependency_file_types
 from kospex import developers_view, key_person_view
 from api_routes import router as api_router
 from kospex.db.migrator import warn_if_behind
@@ -834,14 +835,13 @@ def osi(request: Request, id: Optional[str] = None):
 
         file_number = len(deps)
         status = KospexUtils.repo_stats(deps, "committer_when")
-        filenames = KospexUtils.filenames_by_repo_id(deps)
 
         return templates.TemplateResponse(
             request, "osi.html",
             {
                 "data": deps,
                 "file_number": file_number,
-                "dep_files": filenames,
+                "file_types": dependency_file_types(deps),
                 "status": status,
                 "commentary": commentary,
                 "unsupported": unsupported,
@@ -2413,6 +2413,7 @@ def dependencies(
             "osi_url": f"/osi/{id}" if id else "/osi/",
             "freshness": freshness,
             "never_checked": never_checked,
+            **KospexWeb.dependency_fix_commands(id, params.get("repo_id"), file_path),
             **KospexWeb.scope_context(params, "Dependencies"),
         }
         if file_path:
