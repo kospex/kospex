@@ -1,0 +1,174 @@
+"""Counting rules shared by the package pages.
+
+Pure: it works on dependency_data and file_metadata rows already read from the
+database. Design: changes/202612-package-summary-pages.md ("Counting rules").
+"""
+import re
+
+from kospex.dependencies.file_types import NOT_A_SOURCE_KINDS
+from kospex.extractors.constraints import classify_constraint
+from kospex.extractors.npmlock import npm_alias_target
+from kospex.extractors.registry import classify
+
+# Registry entry names.
+LOCKFILE_TYPES = {"pnpm-lock", "npm-lock", "npm-shrinkwrap", "uv-lock", "yarn-lock",
+                  "gradle-lockfile"}
+# Lockfiles that don't say which dependencies are direct: every row is saved as
+# transitive.
+USE_NOT_STATED_TYPES = {"yarn-lock", "gradle-lockfile"}
+
+_FIRST_PARTY_KINDS = ("workspace", "link")
+_RANGE_KINDS = ("caret", "tilde", "gte", "bounded", "excluded")
+
+
+def normalise_name(ecosystem, name):
+    """The form two spellings of one package share."""
+    if ecosystem == "pypi":
+        return re.sub(r"[-_.]+", "-", name or "").lower()  # PEP 503
+    if ecosystem == "nuget":
+        return (name or "").lower()
+    return name or ""
+
+
+def _alias_target(row):
+    if row.get("version_kind") != "alias":
+        return None
+    return npm_alias_target(row.get("package_version"))
+
+
+def row_package_name(row):
+    """The package a row is a use of: for an npm alias, its target."""
+    target = _alias_target(row)
+    return target[0] if target else row.get("package_name")
+
+
+def is_first_party(row):
+    return row.get("version_kind") in _FIRST_PARTY_KINDS
+
+
+def _declared_version(row):
+    target = _alias_target(row)
+    return target[1] if target else row.get("package_version")
+
+
+def version_key(row):
+    """The version a row counts under, or None when it names no single version.
+    Range operators are removed, so `^3.7.7` and `3.7.7` are one version."""
+    # Imported here: kospex_dependencies pulls in git and HTTP code.
+    from kospex_dependencies import KospexDependencies
+
+    if is_first_party(row):
+        return None
+    resolved = row.get("resolved_version")
+    if row.get("version_kind") == "commit":
+        return resolved or row.get("package_version") or None
+
+    dependencies = KospexDependencies()
+    ecosystem = row.get("package_type")
+    if not resolved:  # saved with lookups off
+        declared = _declared_version(row)
+        if not declared:
+            return None
+        resolved = dependencies.clean_version_spec(declared, ecosystem)
+    return resolved if dependencies.is_concrete_version(resolved, ecosystem) else None
+
+
+def _file_type(row):
+    extractor = classify(row.get("file_path") or "").extractor
+    return extractor.name if extractor else None
+
+
+def use_state(row):
+    if _file_type(row) in USE_NOT_STATED_TYPES:
+        return "not stated"
+    # dev, peer, optional and NULL are all direct.
+    return row.get("package_use") or "direct"
+
+
+def _is_declared_minimum(row, kind):
+    """A go.mod requirement or a bare Maven version: a minimum or a preference
+    that the build may override."""
+    if kind not in ("pinned", "gte"):
+        return False
+    if _file_type(row) == "go-mod":
+        return True
+    return (row.get("package_type") == "maven"
+            and not row.get("version_operator")
+            and (row.get("package_version") or "")[:1].isdigit())
+
+
+def known_from(row):
+    """How the version shown for a row is known."""
+    if _file_type(row) in LOCKFILE_TYPES:
+        return "lockfile"
+    kind = row.get("version_kind")
+    if kind == "alias":
+        kind, _operator = classify_constraint(_declared_version(row), "npm")
+    elif not kind:
+        kind, _operator = classify_constraint(row.get("package_version"),
+                                              row.get("package_type"))
+    if kind == "commit":
+        return "exact commit"
+    if _is_declared_minimum(row, kind):
+        return "declared version"
+    if kind == "pinned":
+        return "exact pin"
+    if kind in _RANGE_KINDS and version_key(row):
+        return "range (lowest)"
+    return "not stated"
+
+
+def advisory_count(row):
+    """The advisory count, or None when it was never looked up."""
+    value = row.get("advisories")
+    return value if isinstance(value, int) else None
+
+
+def package_usage(rows):
+    """Totals for one package's rows. First-party references are counted only in
+    `first_party`."""
+    counted = [row for row in rows if not is_first_party(row)]
+    versions = {}
+    for row in counted:
+        entry = versions.setdefault(version_key(row), {"repos": set(), "advisories": []})
+        entry["repos"].add(row.get("_repo_id"))
+        if (count := advisory_count(row)) is not None:
+            entry["advisories"].append(count)
+
+    by_version = [{"version": version, "repos": len(entry["repos"]),
+                   "advisories": max(entry["advisories"], default=None)}
+                  for version, entry in versions.items()]
+    by_version.sort(key=lambda v: (-v["repos"], v["version"] is None, v["version"] or ""))
+    return {
+        "repos": len({row.get("_repo_id") for row in counted}),
+        "versions": sum(1 for version in versions if version is not None),
+        "usages": len(counted),
+        "first_party": len(rows) - len(counted),
+        "by_version": by_version,
+    }
+
+
+def unread_files(dependency_files, outcomes):
+    """Why some dependency files in scope may be hiding a use of a package, or
+    None when every one was read. A file read and found to declare nothing is
+    not counted.
+
+    dependency_files: file_metadata rows tagged as dependency files.
+    outcomes: {repo_id: {path: extraction outcome}}.
+    """
+    counts = {"unreadable": 0, "never_examined": 0, "no_parser": 0}
+    for f in dependency_files:
+        path = f.get("Provider") or ""
+        result = classify(path)
+        if result.kind.value in NOT_A_SOURCE_KINDS:
+            continue
+        if not result.supported:
+            counts["no_parser"] += 1
+            continue
+        outcome = outcomes.get(f.get("_repo_id"), {}).get(path)
+        if outcome is None:
+            counts["never_examined"] += 1
+        elif outcome == "parse_error":
+            counts["unreadable"] += 1
+    total = sum(counts.values())
+    return {**counts, "total": total} if total else None
