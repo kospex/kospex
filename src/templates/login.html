@@ -30,6 +30,7 @@
                 </div>
                 {% endif %}
                 <form method="post" action="/login">
+                    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
                     <label for="passphrase" class="block text-sm font-medium text-gray-700 mb-2">Passphrase</label>
                     <input id="passphrase" type="password" name="passphrase" autofocus required
                            autocomplete="current-password"

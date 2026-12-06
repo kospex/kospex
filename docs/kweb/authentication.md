@@ -61,6 +61,18 @@ Restart kweb after changing either one.
 - With reload on, stop and start kweb after editing `kospex.env` or `kospex.auth.env`.
   A reload keeps the environment kweb started with.
 
+## Returning to the page you asked for
+
+If you open a link while logged out, kweb sends you to the login page and, once you log in,
+back to that page, query string included. This applies to pages only: `/api/` requests
+get a `401`, and a form submitted without a session lands on the home page.
+
+Only a path on the same kweb is accepted: it must start with a single `/`, use plain
+printable characters, and not be a login page. Anything else, such as `//example.com` or
+a full URL, is ignored and you land on the home page. kweb also writes a warning to its log,
+`Refused login return address (possible open redirect probe)`, with the value shown
+escaped and cut to 200 characters.
+
 ## Wrong passphrases
 
 A wrong passphrase is answered after one second, and kweb checks one login at a time.

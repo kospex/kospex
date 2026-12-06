@@ -16,6 +16,10 @@ No database migration.
   header unless they carry a valid token on `/api/`. Sessions last 8 hours and end
   when kweb restarts. This does not make kweb safe to expose on a network. See
   [Web UI authentication](https://docs.kospex.io/kweb/authentication).
+- **Logging in returns you to the page you asked for.** Opening a link while logged out
+  sends you to `/login?next=...` and back to that page afterwards. Only a path on the same
+  kweb is accepted (CWE-601, CWE-113); anything else lands on the home page, and a refused
+  value is logged as a warning, escaped and truncated (CWE-117).
 - **`kospex.auth.env` is created in your kospex home** on the next run of a command
   such as `kospex`, `kgit` or `kweb`, with every line commented out.
 - **The web tests and `tests/manual/web_crawl.py` log in**, and the tests fail if a
