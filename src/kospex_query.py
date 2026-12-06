@@ -514,6 +514,24 @@ class KospexQuery:
 
         return data
 
+    def file_last_commit(self, repo_id, file_path):
+        """The latest commit that changed one file: when it was committed, and by
+        and for whom. None when no synced commit changed it.
+
+        file_metadata holds each file's own last-commit hash, so this is two index
+        lookups. commit_files has no index on a path, so a search there reads the
+        whole table. A file with no commit of its own is recorded against the
+        repo's HEAD; the commit_files join drops those rather than name HEAD."""
+        sql = f"""
+        SELECT c.hash, c.committer_when, c.author_email, c.committer_email
+        FROM {KospexSchema.TBL_FILE_METADATA} fm
+        JOIN {KospexSchema.TBL_COMMITS} c ON c._repo_id = fm._repo_id AND c.hash = fm.hash
+        JOIN {KospexSchema.TBL_COMMIT_FILES} cf
+          ON cf._repo_id = fm._repo_id AND cf.hash = fm.hash AND cf.file_path = fm.Provider
+        WHERE fm._repo_id = ? AND fm.Provider = ? AND fm.latest = 1
+        """
+        return next(self.kospex_db.query(sql, [repo_id, file_path]), None)
+
     def _apply_request_scope(self, kd, request_id, supports=("repo_id", "org_key", "server")):
         """Apply the scope in request_id to kd, or raise if it cannot be honoured.
 
@@ -581,6 +599,96 @@ class KospexQuery:
         results = kd.execute()
 
         return results
+
+    def _current_dependency_rows(self, request_id, ecosystem, column=None, value=None):
+        """latest=1 dependency rows of one ecosystem in scope, optionally
+        narrowed to column = value."""
+        kd = KospexData(self.kospex_db)
+        kd.from_table(KospexSchema.TBL_DEPENDENCY_DATA)
+        kd.where("latest", "=", 1)
+        kd.where("package_type", "=", ecosystem)
+        if column:
+            kd.where(column, "=", value)
+        self._apply_request_scope(kd, request_id)
+        return kd.execute()
+
+    def _deleted_files(self, repo_ids):
+        """(repo_id, path) of files that have file_metadata records, none of them
+        current. dependency_data rows of a deleted file keep latest=1 (#290).
+        A file with no record at all is not reported: it may have been saved
+        with `kospex sca -save`."""
+        sql = (f"SELECT Provider FROM {KospexSchema.TBL_FILE_METADATA} WHERE _repo_id = ? "
+               "GROUP BY Provider HAVING SUM(CASE WHEN latest = 1 THEN 1 ELSE 0 END) = 0")
+        return {(repo_id, row["Provider"])
+                for repo_id in repo_ids
+                for row in self.kospex_db.query(sql, [repo_id])}
+
+    def package_rows(self, request_id, ecosystem, name):
+        """Every current dependency row that is a use of one package in scope:
+        any spelling of the name, npm aliases of it and first-party references.
+        Rows from deleted files are left out.
+        """
+        from kospex.package_summary import normalise_name, row_package_name
+
+        wanted = normalise_name(ecosystem, name)
+        # dependency_data has no index on the name and a large ecosystem, so
+        # narrow in SQL rather than reading every row.
+        if ecosystem in ("pypi", "nuget"):
+            kd = KospexData(self.kospex_db)
+            kd.from_table(KospexSchema.TBL_DEPENDENCY_DATA)
+            kd.select("package_name")
+            kd.where("latest", "=", 1)
+            kd.where("package_type", "=", ecosystem)
+            kd.group_by("package_name")
+            self._apply_request_scope(kd, request_id)
+            spellings = [r["package_name"] for r in kd.execute()
+                         if normalise_name(ecosystem, r["package_name"]) == wanted]
+        else:
+            spellings = [name]
+
+        rows = []
+        for spelling in spellings:
+            rows += self._current_dependency_rows(request_id, ecosystem,
+                                                  "package_name", spelling)
+        if ecosystem == "npm":
+            rows += self._current_dependency_rows(request_id, ecosystem,
+                                                  "version_kind", "alias")
+
+        unique = {}
+        for row in rows:
+            if normalise_name(ecosystem, row_package_name(row)) == wanted:
+                key = (row["_repo_id"], row["hash"], row["file_path"],
+                       row["package_name"], row["package_version"])
+                unique[key] = row
+        deleted = self._deleted_files({row["_repo_id"] for row in unique.values()})
+        return sorted(
+            (r for r in unique.values() if (r["_repo_id"], r["file_path"]) not in deleted),
+            key=lambda r: (r["_repo_id"] or "", r["file_path"] or "", r["package_name"] or ""))
+
+    def extraction_outcomes(self, request_id=None):
+        """{repo_id: {file_path: outcome}} from each repository's latest
+        OSI_EXTRACTION record.
+
+        Narrowed in SQL only for a repository scope: the _git_* columns are left
+        unset on these records for nested-group repositories, so filtering on
+        them would report their files as never examined. Callers look up the
+        repositories of files already in scope.
+        """
+        from kospex.osi_queue import OBSERVATION_KEY
+
+        kd = KospexData(self.kospex_db)
+        kd.from_table(KospexSchema.TBL_OBSERVATIONS)
+        kd.select("_repo_id", "data")
+        kd.where("observation_key", "=", OBSERVATION_KEY)
+        kd.where("latest", "=", 1)
+        if request_id:
+            # Refuses an unsupported scope, as every other query here does.
+            probe = KospexData(self.kospex_db)
+            self._apply_request_scope(probe, request_id)
+            if repo_id := request_id.get("repo_id"):
+                kd.where("_repo_id", "=", repo_id)
+        return {row["_repo_id"]: json.loads(row["data"]) if row["data"] else {}
+                for row in kd.execute()}
 
     def looked_up_dependencies(self, request_id=None):
         """How many current dependency rows in scope carry a lookup, and when

@@ -111,6 +111,7 @@ class TestWebEndpoints:
             "/observations/",
             "/commits/",
             "/dependencies/",
+            "/dependencies/package/?ecosystem=npm&name=express",
             # "/package-check/",  # disabled pending a refactor
             "/files/repo/",
             "/supply-chain/",
@@ -152,6 +153,7 @@ class TestWebEndpoints:
             ("/developer/?author_email={}", TEST_DEVELOPER_EMAIL),
             ("/commits/{}", TEST_REPO_ID),
             ("/dependencies/{}", TEST_REPO_ID),
+            ("/dependencies/package/{}?ecosystem=npm&name=express", TEST_REPO_ID),
             ("/hotspots/{}", TEST_REPO_ID),
             ("/files/repo/{}", TEST_REPO_ID),
         ],

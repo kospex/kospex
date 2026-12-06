@@ -79,6 +79,15 @@ All pages share these. They belong in one pure module,
 - **npm aliases** *(call)*: a row with `version_kind = 'alias'` counts as the target
   package (`npm_alias_target()`), not the alias name, and the drill-down shows the
   name it was written as. The alias name is not a package of its own.
+- **Known limit, npm aliases in lockfiles:** lockfile rows record the alias name and
+  not the target, so an aliased install is listed under the alias. The package page
+  says so. Fixing it needs the lockfile extractors to record the target.
+- **A bound is not a version** (added after review): where the recorded version is
+  only a ceiling or an exclusion in the declaration (`<7`, `!=2.0`), it counts as no
+  version and its advisory count as unknown.
+- **Search by name** (added after use): `?name=` with no ecosystem lists the ecosystems in
+  scope that have a package of that name, each linking to its page. A package not found
+  for an ecosystem offers this search. No CSV until an ecosystem is chosen.
 - **Package** is (ecosystem, name). The same name in two ecosystems is two packages.
   *Builder-level call:* PyPI names are matched under PEP 503 normalisation and NuGet
   names ignoring case, for both grouping and search.
@@ -165,7 +174,8 @@ blueprint  ^4.7.9   range (lowest)  dev         3           ...            packa
 ```
 
 - Shows every row, transitive included.
-- The version table comes first and filters the repository table (`&version=`).
+- The version table comes first and filters the repository table (`&version=`). With a
+  version selected, the version table shows only that version.
 - **Repo activity** is `development_status()` of the repository's last commit.
 - **File** links to `/dependencies/{repo_id}?file_path=`.
 - Advisory counts are as of the last check; show the page's "Last checked" freshness

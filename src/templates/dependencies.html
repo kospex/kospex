@@ -44,6 +44,18 @@
                     {% if git_server %}{% include '_breadcrumb.html' %}{% endif %}
                     <h1 class="text-3xl font-bold text-gray-900">Dependencies</h1>
                     {% include '_scope_label.html' %}
+                    {% if show_last_commit %}
+                    <p id="last_commit" class="mb-4 text-sm text-gray-700">
+                        {% if last_commit %}
+                        Last commit <span class="font-mono">{{ last_commit.committer_when }}</span>
+                        · Author {% if last_commit.author_email %}<a href="/developer/?author_email={{ last_commit.author_email | urlencode }}" class="font-mono text-blue-600 hover:text-blue-800 underline">{{ last_commit.author_email }}</a>{% else %}<span class="font-mono">unknown</span>{% endif %}
+                        · Committer <span class="font-mono">{{ last_commit.committer_email }}</span>
+                        {% else %}
+                        Last commit: not found in the synced commit history.
+                        {% endif %}
+                    </p>
+                    {% endif %}
+                    {% include '_sync_warning.html' %}
                     <p class="text-gray-600">Analysis of project dependencies and their maintenance and security status.</p>
                     {% set unsupported_toggle = reveal.link('unsupported_detail', 'explain why') %}
                     {% include '_unsupported_files_warning.html' %}
@@ -172,7 +184,12 @@ kospex sca -save {{ file_arg }}    # check a single file again</pre>
                                             {{ row['package_type'] }}
                                         </span>
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ row['package_name'] }}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                        {% if row['package_name'] and row['package_type'] in package_types() %}
+                                        <a href="{{ package_url(scope_id|default(none), row['package_type'], row_package_name(row)) }}"
+                                           class="text-blue-600 hover:text-blue-800 underline">{{ row['package_name'] }}</a>
+                                        {% else %}{{ row['package_name'] }}{% endif %}
+                                    </td>
                                     {# A blank declaration with a looked-up version: the file states none, and
                                        kospex supplied one (a Maven BOM, changes/202611-maven-bom-version-resolution.md).
                                        Shown, but marked, so it is not read as what the file says. #}
