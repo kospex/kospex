@@ -149,13 +149,18 @@ def package_usage(rows):
     counted = [row for row in rows if not is_first_party(row)]
     versions = {}
     for row in counted:
-        entry = versions.setdefault(version_key(row), {"repos": set(), "advisories": []})
+        entry = versions.setdefault(version_key(row),
+                                    {"repos": set(), "advisories": [], "published": []})
         entry["repos"].add(row.get("_repo_id"))
+        if published := (row.get("published_at") or "")[:10]:
+            entry["published"].append(published)
         if (count := advisory_count(row)) is not None:
             entry["advisories"].append(count)
 
     by_version = [{"version": version, "repos": len(entry["repos"]),
-                   "advisories": max(entry["advisories"], default=None)}
+                   "advisories": max(entry["advisories"], default=None),
+                   # Rows of one version agree; a row saved without a lookup has none
+                   "published": min(entry["published"], default=None)}
                   for version, entry in versions.items()]
     by_version.sort(key=lambda v: (-v["repos"], v["version"] is None, v["version"] or ""))
     return {

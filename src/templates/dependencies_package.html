@@ -103,12 +103,13 @@
                     <p class="mb-4 text-sm text-gray-600">Versions are those declared or locked: for a range, the lowest version it allows, which is not necessarily what is installed.</p>
                     <table id="versions_table" class="min-w-full divide-y divide-gray-200">
                         <thead class="bg-gray-50"><tr>
-                            <th class="{{ th }}">Version</th><th class="{{ th }}">Repos</th><th class="{{ th }}">Advisories</th>
+                            <th class="{{ th }}">Version</th><th class="{{ th }}">Published</th><th class="{{ th }}">Repos</th><th class="{{ th }}">Advisories</th>
                         </tr></thead>
                         <tbody class="bg-white divide-y divide-gray-200">
                             {% for v in version_rows %}
                             <tr>
                                 <td class="{{ td }} font-mono">{% if v.url %}<a href="{{ v.url }}" class="{{ link }}">{{ v.version }}</a>{% else %}no single version stated{% endif %}</td>
+                                <td class="{{ td }}">{{ v.published or '-' }}</td>
                                 <td class="{{ td }}">{{ v.repos }}</td>
                                 <td class="{{ td }}">{{ advisories(v.advisories) }}</td>
                             </tr>

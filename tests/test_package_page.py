@@ -150,6 +150,17 @@ def test_version_filter_narrows_the_table_but_not_the_header(db):
     assert B in usage and A not in usage
 
 
+def test_the_versions_table_shows_when_each_version_was_published(db):
+    db.execute(f"UPDATE {KospexSchema.TBL_DEPENDENCY_DATA} SET published_at = ? "
+               "WHERE package_name = 'express' AND resolved_version = '4.0.0'",
+               ["2014-04-09T00:00:00Z"])
+    versions = _table(_html(), "versions_table")
+    assert "Published" in versions
+    row4 = next(r for r in versions.split("<tr>") if "4.0.0" in r)
+    row5 = next(r for r in versions.split("<tr>") if "5.0.0" in r)
+    assert "2014-04-09" in row4 and "2014" not in row5
+
+
 def test_a_selected_version_is_the_only_one_in_the_versions_table(db):
     assert "4.0.0" in _table(_html(), "versions_table")
     versions = _table(_html(version="5.0.0"), "versions_table")

@@ -106,9 +106,16 @@ def test_unknown_advisories_are_not_zero(raw, expected):
 def test_version_table_takes_the_highest_known_advisory_count():
     rows = [_r(advisories=None), _r(_repo_id="s~o~b", advisories=2),
             _r(package_version="2.0.0", resolved_version="2.0.0", advisories=None)]
-    assert ps.package_usage(rows)["by_version"] == [
-        {"version": "1.0.0", "repos": 2, "advisories": 2},
-        {"version": "2.0.0", "repos": 1, "advisories": None}]
+    versions = ps.package_usage(rows)["by_version"]
+    assert [(v["version"], v["repos"], v["advisories"]) for v in versions] == [
+        ("1.0.0", 2, 2), ("2.0.0", 1, None)]
+
+
+def test_a_version_shows_the_publish_date_any_of_its_rows_carry():
+    rows = [_r(published_at=""), _r(_repo_id="s~o~b", published_at="2024-05-21"),
+            _r(package_version="2.0.0", resolved_version="2.0.0", published_at=None)]
+    published = {v["version"]: v["published"] for v in ps.package_usage(rows)["by_version"]}
+    assert published == {"1.0.0": "2024-05-21", "2.0.0": None}
 
 
 def test_unread_files_counts_each_reason_once():
