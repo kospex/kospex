@@ -119,6 +119,14 @@
             <div class="bg-white border border-gray-200 rounded-lg shadow-sm">
                 <div class="p-6">
                     <h2 id="where_used" class="text-2xl font-bold text-gray-900 mb-2">Where it is used</h2>
+                    <p id="where_used_package" class="mb-2 text-sm text-gray-700">Package <span class="font-mono">{{ name }}</span> in <span class="font-mono">{{ ecosystem }}</span>, in {{ scope_name or 'all synced repositories' }}.</p>
+                    {% if org_usage_url or estate_usage_url %}
+                    <p id="wider_usage" class="mb-2 text-sm text-gray-700">
+                        {% if org_usage_url %}<a href="{{ org_usage_url }}#where_used" class="{{ link }}">Show usage in this organisation</a> ({{ org_usage_name }}){% endif %}
+                        {% if org_usage_url and estate_usage_url %}·{% endif %}
+                        {% if estate_usage_url %}<a href="{{ estate_usage_url }}#where_used" class="{{ link }}">Show all usage across synced repositories</a>{% endif %}
+                    </p>
+                    {% endif %}
                     {% if version %}
                     <p class="mb-4 text-sm text-gray-700">Showing version <span class="font-mono">{{ version }}</span> only. <a href="{{ all_url }}" class="{{ link }}">Show all versions</a></p>
                     {% endif %}

@@ -2477,6 +2477,16 @@ def dependencies_package(
             "all_ecosystems_url": package_summary.package_url(id, None, name),
             **KospexWeb.scope_context(params, "Package"),
         }
+        # Wider views of the same package (and version): the organisation of a
+        # repository, and every synced repository
+        wider = {"version": version}
+        if parsed := KospexUtils.parse_repo_id(params.get("repo_id")):
+            context["org_usage_url"] = package_summary.package_url(
+                parsed["org_key"], ecosystem, name, **wider)
+            context["org_usage_name"] = parsed["org"]
+        if id:
+            context["estate_usage_url"] = package_summary.package_url(
+                None, ecosystem, name, **wider)
         return templates.TemplateResponse(request, "dependencies_package.html", context)
     except HTTPException:
         raise

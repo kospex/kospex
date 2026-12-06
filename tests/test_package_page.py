@@ -230,3 +230,29 @@ def test_a_lockfile_alias_row_stays_under_the_alias_name(db):
 
 def test_version_table_says_a_range_counts_as_its_lowest(db):
     assert "for a range, the lowest version it allows" in _text(_html())
+
+
+def _where_used(html):
+    return html.split('id="where_used"')[1].split('id="usage_table"')[0]
+
+
+def test_where_it_is_used_names_the_package_and_ecosystem(db):
+    assert "Package express in npm" in _text(_where_used(_html()))
+
+
+def test_a_repository_page_links_to_its_organisation_and_every_repository(db):
+    section = _where_used(_html(id=A, version="4.0.0"))
+    assert 'href="/dependencies/package/github.com~acme?ecosystem=npm&amp;name=express&amp;version=4.0.0#where_used"' in section
+    assert "Show usage in this organisation" in section
+    assert 'href="/dependencies/package/?ecosystem=npm&amp;name=express&amp;version=4.0.0#where_used"' in section
+    assert "Show all usage across synced repositories" in section
+
+
+def test_an_organisation_page_links_only_to_every_repository(db):
+    section = _where_used(_html(id="github.com~acme"))
+    assert "Show usage in this organisation" not in section
+    assert "Show all usage across synced repositories" in section
+
+
+def test_the_whole_estate_has_no_wider_links(db):
+    assert 'id="wider_usage"' not in _html()

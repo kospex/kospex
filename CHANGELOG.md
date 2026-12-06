@@ -12,6 +12,8 @@ No database migration.
   one package, with the versions in use, how each version is known, and a CSV download.
   Package names on `/dependencies/` link to it. A package not found for an ecosystem
   offers a search of every ecosystem, and `?name=` alone lists the ecosystems that have it.
+  "Where it is used" names the package and ecosystem and, from a repository or organisation,
+  links to the wider usage.
 - The dependencies page for one file shows the date of its last commit, with the author
   and committer email.
 - The repository page and its dependencies page warn when the repository's last sync is
