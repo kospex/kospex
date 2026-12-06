@@ -256,3 +256,9 @@ def test_an_organisation_page_links_only_to_every_repository(db):
 
 def test_the_whole_estate_has_no_wider_links(db):
     assert 'id="wider_usage"' not in _html()
+
+
+def test_the_lookup_line_says_what_was_looked_up_and_gives_the_range(db):
+    line = _text(_html().split('id="last_checked"')[1].split("</p>")[0])
+    assert "Advisories for this package's uses in this scope were looked up on deps.dev" in line
+    assert "(oldest)" in line and "(newest)" in line

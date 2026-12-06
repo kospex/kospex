@@ -58,7 +58,9 @@
                     {% endif %}
                     {% if freshness %}
                     <p id="last_checked" class="mt-1 text-sm {{ 'text-orange-700' if freshness.stale else 'text-gray-600' }}">
-                        Last checked: {% if freshness.oldest %}<span class="font-mono">{{ freshness.oldest }} UTC</span>{% else %}unknown{% endif %}{% if freshness.oldest and freshness.never_checked %} ({{ freshness.never_checked }} with no check date){% endif %}{% if freshness.stale %}. Advisory counts may be out of date.{% endif %}
+                        Advisories for this package's uses in this scope were looked up on deps.dev
+                        {% if freshness.oldest %}between <span class="font-mono">{{ freshness.oldest }} UTC</span> (oldest) and <span class="font-mono">{{ freshness.newest }} UTC</span> (newest){% else %}at an unknown time{% endif %}{% if freshness.never_checked %}; {{ freshness.never_checked }} {{ 'has' if freshness.never_checked == 1 else 'have' }} no lookup date{% endif %}.
+                        {% if freshness.stale %}Counts may be out of date: the oldest lookup is more than {{ freshness.max_age_days }} days old.{% endif %}
                     </p>
                     {% endif %}
                 </div>
