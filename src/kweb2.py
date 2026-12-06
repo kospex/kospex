@@ -2515,6 +2515,10 @@ def dependencies(
             context["file_path"] = file_path
             context["page_url"] = f"/dependencies/{id}" if id else "/dependencies/"
             context["sub_page"] = file_path
+            if repo_id := params.get("repo_id"):
+                # A path names a file only within one repo
+                context["show_last_commit"] = True
+                context["last_commit"] = kquery.file_last_commit(repo_id, file_path)
 
         return templates.TemplateResponse(request, "dependencies.html", context)
     except HTTPException:

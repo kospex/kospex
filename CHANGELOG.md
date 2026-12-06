@@ -11,6 +11,9 @@ No database migration.
 - **Package page** (`/dependencies/package/...`) lists every repository and file using
   one package, with the versions in use, how each version is known, and a CSV download.
   Package names on `/dependencies/` link to it.
+- The dependencies page for one file shows the date of its last commit, with the author
+  and committer email.
+
 ### Changed
 
 - **Breaking: kweb requires a login, and refuses unauthenticated requests.** Enter the

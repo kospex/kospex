@@ -44,6 +44,17 @@
                     {% if git_server %}{% include '_breadcrumb.html' %}{% endif %}
                     <h1 class="text-3xl font-bold text-gray-900">Dependencies</h1>
                     {% include '_scope_label.html' %}
+                    {% if show_last_commit %}
+                    <p id="last_commit" class="mb-4 text-sm text-gray-700">
+                        {% if last_commit %}
+                        Last commit <span class="font-mono">{{ last_commit.committer_when }}</span>
+                        · Author <span class="font-mono">{{ last_commit.author_email }}</span>
+                        · Committer <span class="font-mono">{{ last_commit.committer_email }}</span>
+                        {% else %}
+                        Last commit: not found in the synced commit history.
+                        {% endif %}
+                    </p>
+                    {% endif %}
                     <p class="text-gray-600">Analysis of project dependencies and their maintenance and security status.</p>
                     {% set unsupported_toggle = reveal.link('unsupported_detail', 'explain why') %}
                     {% include '_unsupported_files_warning.html' %}
