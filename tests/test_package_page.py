@@ -1,0 +1,160 @@
+"""kweb's package page, /dependencies/package/, by calling the handler."""
+import csv
+import io
+import re
+from urllib.parse import urlencode
+
+import pytest
+from fastapi import HTTPException
+from starlette.requests import Request
+
+import kospex_schema as KospexSchema
+import kweb2
+from package_fixtures import A, B, build, dep
+
+
+@pytest.fixture
+def db(tmp_path, monkeypatch):
+    return build(tmp_path, monkeypatch)
+
+
+def _call(query, id=None):
+    path = f"/dependencies/package/{id or ''}"
+    request = Request({"type": "http", "method": "GET", "path": path, "headers": [],
+                       "query_string": urlencode(query).encode(), "app": kweb2.app})
+    return kweb2.dependencies_package(
+        request, id=id, ecosystem=query.get("ecosystem"), name=query.get("name"),
+        version=query.get("version"), download=query.get("download"))
+
+
+def _html(name="express", ecosystem="npm", id=None, **query):
+    return _call({"ecosystem": ecosystem, "name": name, **query}, id).body.decode()
+
+
+def _text(fragment):
+    return " ".join(re.sub(r"<[^>]+>", " ", fragment).split())
+
+
+def _table(html, table_id):
+    return html.split(f'id="{table_id}"')[1].split("</table>")[0]
+
+
+def _add(db, *rows):
+    db[KospexSchema.TBL_DEPENDENCY_DATA].insert_all(rows)
+
+
+def _csv(query):
+    response = _call({**query, "download": "true"})
+    return response, list(csv.DictReader(io.StringIO(response.body.decode())))
+
+
+def test_page_lists_versions_and_repositories(db):
+    html = _html()
+    assert "3 repos · 2 versions · 3 usages" in _text(html)
+    assert "5.0.0" in _table(html, "versions_table")
+    usage = _table(html, "usage_table")
+    assert f'href="/dependencies/{A}?file_path=package.json"' in usage
+    assert f'href="/repo/{A}"' in usage
+    assert "current branch" in html
+
+
+def test_scoped_name_round_trips_in_links(db):
+    _add(db, dep(A, "package.json", "npm", "@types/node"))
+    html = _html("@types/node")
+    assert "name=%40types%2Fnode" in html and "@types/node" in _text(html)
+
+
+def test_markup_in_name_and_path_is_escaped(db):
+    _add(db, dep(A, "<img src=x>/package.json", "npm", "<img src=y>"))
+    html = _html("<img src=y>")
+    assert "<img src=x>" not in html and "<img src=y>" not in html
+    assert "&lt;img src=x&gt;" in html
+
+
+def test_not_found_is_200_with_the_warning(db):
+    response = _call({"ecosystem": "npm", "name": "no-such-package"})
+    text = _text(response.body.decode())
+    assert response.status_code == 200
+    assert "not found in this scope" in text
+    assert "Not listed does not mean not exposed." in text
+    assert 'href="/osi/"' in response.body.decode()
+
+
+@pytest.mark.parametrize("query", [{}, {"name": "x"}, {"ecosystem": "npm"},
+                                   {"ecosystem": "nope", "name": "x"}])
+def test_missing_or_unknown_parameters_are_400(db, query):
+    with pytest.raises(HTTPException) as error:
+        _call(query)
+    assert error.value.status_code == 400
+
+
+def test_developer_scope_is_400(db):
+    with pytest.raises(HTTPException) as error:
+        _call({"ecosystem": "npm", "name": "express"}, id="YUBleGFtcGxlLmNvbQ==")
+    assert error.value.status_code == 400
+
+
+def test_unknown_repo_is_404(db):
+    with pytest.raises(HTTPException) as error:
+        _call({"ecosystem": "npm", "name": "express"}, id="github.com~acme~nope")
+    assert error.value.status_code == 404
+
+
+def test_version_filter_narrows_the_table_but_not_the_header(db):
+    html = _html(version="5.0.0")
+    assert "3 repos · 2 versions · 3 usages" in _text(html)
+    usage = _table(html, "usage_table")
+    assert B in usage and A not in usage
+
+
+def test_version_filter_matching_nothing_renders(db):
+    html = _html(version="9.9.9")
+    assert "<td" not in _table(html, "usage_table").split("<tbody")[1]
+    response, rows = _csv({"ecosystem": "npm", "name": "express", "version": "9.9.9"})
+    assert rows == [] and response.body.decode().startswith("repo_id,")
+
+
+def test_unknown_advisories_say_unknown(db):
+    row = [r for r in _table(_html(), "usage_table").split("<tr") if B in r][0]
+    assert "Unknown" in row
+    _, rows = _csv({"ecosystem": "npm", "name": "express"})
+    assert {r["repo_id"]: r["advisories"] for r in rows}[B] == "unknown"
+
+
+def test_first_party_rows_are_labelled(db):
+    _add(db, dep(A, "package.json", "npm", "@acme/ui", "workspace:*", version_kind="workspace"))
+    html = _html("@acme/ui")
+    assert "0 repos · 0 versions · 0 usages" in _text(html)
+    assert "1 first-party reference, not counted" in _text(html)
+    assert "first party" in _table(html, "usage_table")
+
+
+def test_csv_cells_are_spreadsheet_safe(db):
+    _add(db, dep(A, "=cmd|x/package.json", "npm", "left-pad"))
+    _, rows = _csv({"ecosystem": "npm", "name": "left-pad"})
+    assert rows[0]["file_path"] == "'=cmd|x/package.json"
+    assert list(rows[0]) == ["repo_id", "version_declared", "version", "known_from", "use",
+                             "advisories", "repo_activity", "file_path", "package_name",
+                             "first_party"]
+
+
+def test_csv_filename_is_fixed(db):
+    response, _ = _csv({"ecosystem": "npm", "name": "express"})
+    assert response.headers["content-disposition"] == "attachment; filename=package_usage.csv"
+
+
+def test_dependencies_page_links_names(db):
+    request = Request({"type": "http", "method": "GET", "path": f"/dependencies/{B}",
+                       "headers": [], "query_string": b"", "app": kweb2.app})
+    html = kweb2.dependencies(request, id=B, file_path=None).body.decode()
+    base = f"/dependencies/package/{B}?"
+    assert f'href="{base}ecosystem=npm&amp;name=express"' in html
+    # The alias row links to the package it installs
+    assert f'href="{base}ecosystem=npm&amp;name=react"' in html
+    assert "name=react-17" not in html
+
+
+def test_package_route_is_declared_before_the_scope_route():
+    paths = [getattr(r, "path", None) for r in kweb2.app.routes]
+    assert paths.index("/dependencies/package/{id}") < paths.index("/dependencies/{id}")
+    assert paths.index("/dependencies/package/") < paths.index("/dependencies/{id}")

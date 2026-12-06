@@ -4,6 +4,7 @@ Pure: it works on dependency_data and file_metadata rows already read from the
 database. Design: changes/202612-package-summary-pages.md ("Counting rules").
 """
 import re
+from urllib.parse import quote, urlencode
 
 from kospex.dependencies.file_types import NOT_A_SOURCE_KINDS
 from kospex.extractors.constraints import classify_constraint
@@ -172,3 +173,12 @@ def unread_files(dependency_files, outcomes):
             counts["unreadable"] += 1
     total = sum(counts.values())
     return {**counts, "total": total} if total else None
+
+
+def package_url(scope_id, ecosystem, name, **extra):
+    """The package page for one package in a scope. Names are repository text and
+    can hold '/', '@', '&' or ':', so everything is URL-encoded."""
+    path = "/dependencies/package/" + (quote(scope_id, safe="~") if scope_id else "")
+    query = {"ecosystem": ecosystem, "name": name,
+             **{key: value for key, value in extra.items() if value}}
+    return f"{path}?{urlencode(query)}"

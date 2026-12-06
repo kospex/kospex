@@ -38,6 +38,9 @@ import kospex_stats as KospexStats
 import kospex_utils as KospexUtils
 import kospex_web as KospexWeb
 from kospex.dependencies.file_types import dependency_file_types
+from kospex import package_summary
+from kospex.extractors.registry import package_types
+from krunner_utils import spreadsheet_safe
 from kospex import developers_view, key_person_view
 from api_routes import router as api_router
 from kospex.db.migrator import warn_if_behind
@@ -201,6 +204,9 @@ def builtin_auth():
 
 
 templates.env.globals["builtin_auth"] = builtin_auth
+templates.env.globals.update(package_url=package_summary.package_url,
+                             row_package_name=package_summary.row_package_name,
+                             package_types=package_types)
 
 # Initialize services
 help_service = HelpService()
@@ -2351,6 +2357,92 @@ def commit_history(request: Request, repo_id: str):
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
+# Declared before /dependencies/{id}, which would otherwise read "package" as a scope.
+@app.get("/dependencies/package/", response_class=HTMLResponse)
+@app.get("/dependencies/package/{id}", response_class=HTMLResponse)
+def dependencies_package(
+    request: Request, id: Optional[str] = None, ecosystem: Optional[str] = None,
+    name: Optional[str] = None, version: Optional[str] = None,
+    download: Optional[str] = None,
+):
+    """Every repository and file in scope using one package; download=true gives
+    the repository table as CSV."""
+    try:
+        if ecosystem not in package_types() or not name:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Give a name and an ecosystem ({', '.join(package_types())}).")
+        params = KospexWeb.get_id_params(id)
+        _require_known_scope(params, id)
+        kquery = KospexQuery()
+        try:
+            found_rows = kquery.package_rows(params, ecosystem, name)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        last_commit = {r["_repo_id"]: r.get("last_seen") for r in kquery.get_repos()}
+        rows = []
+        for row in found_rows:
+            seen = last_commit.get(row["_repo_id"])
+            rows.append({
+                "repo_id": row["_repo_id"],
+                "version_declared": row.get("package_version"),
+                "version": package_summary.version_key(row),
+                "known_from": package_summary.known_from(row),
+                "use": package_summary.use_state(row),
+                "advisories": package_summary.advisory_count(row),
+                "repo_activity": KospexUtils.development_status(
+                    KospexUtils.days_ago(seen) if seen else None),
+                "file_path": row.get("file_path"),
+                "package_name": row.get("package_name"),
+                "first_party": package_summary.is_first_party(row),
+            })
+        if version:
+            rows = [row for row in rows if row["version"] == version]
+
+        if download:
+            cells = [{**row,
+                      "advisories": "unknown" if row["advisories"] is None else row["advisories"],
+                      "first_party": "yes" if row["first_party"] else "no"} for row in rows]
+            return download_csv_fastapi(
+                [{key: spreadsheet_safe(value) for key, value in row.items()} for row in cells],
+                "package_usage.csv",
+                fieldnames=["repo_id", "version_declared", "version", "known_from", "use",
+                            "advisories", "repo_activity", "file_path", "package_name",
+                            "first_party"])
+
+        usage = package_summary.package_usage(found_rows)
+        version_rows = [
+            {**v, "url": package_summary.package_url(id, ecosystem, name, version=v["version"])
+             if v["version"] else None}
+            for v in usage["by_version"]]
+        context = {
+            "ecosystem": ecosystem,
+            "name": name,
+            "version": version,
+            "found": bool(found_rows),
+            "usage": usage,
+            "version_rows": version_rows,
+            "rows": rows,
+            "unread": package_summary.unread_files(
+                kquery.get_dependency_files(request_id=params),
+                kquery.extraction_outcomes(params)),
+            "freshness": KospexWeb.dependency_freshness(
+                found_rows, cache_seconds=url_cache_seconds()),
+            "osi_url": f"/osi/{id}" if id else "/osi/",
+            "csv_url": package_summary.package_url(
+                id, ecosystem, name, version=version, download="true"),
+            "all_url": package_summary.package_url(id, ecosystem, name),
+            **KospexWeb.scope_context(params, "Package"),
+        }
+        return templates.TemplateResponse(request, "dependencies_package.html", context)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error in dependencies_package endpoint: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+
 @app.get("/dependencies/", response_class=HTMLResponse)
 @app.get("/dependencies/{id}", response_class=HTMLResponse)
 def dependencies(
@@ -2408,6 +2500,7 @@ def dependencies(
 
         context = {
             "data": data,
+            "scope_id": id,
             "empty_state": empty_state,
             "unsupported": unsupported,
             "osi_url": f"/osi/{id}" if id else "/osi/",

@@ -6,6 +6,11 @@ The format of this changelog is based on [Keep a Changelog](https://keepachangel
 
 No database migration.
 
+### Added
+
+- **Package page** (`/dependencies/package/...`) lists every repository and file using
+  one package, with the versions in use, how each version is known, and a CSV download.
+  Package names on `/dependencies/` link to it.
 ### Changed
 
 - **Breaking: kweb requires a login, and refuses unauthenticated requests.** Enter the
