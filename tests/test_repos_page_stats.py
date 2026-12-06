@@ -22,8 +22,13 @@ REPOS = {
 }
 
 
+# The one "now" for commit dates. Code that counts days from today is given the
+# same instant, so a run that crosses midnight UTC does not add a day.
+NOW = datetime.now(timezone.utc)
+
+
 def _when(days_ago, offset_hours=0):
-    moment = datetime.now(timezone.utc) - timedelta(days=days_ago)
+    moment = NOW - timedelta(days=days_ago)
     return moment.astimezone(timezone(timedelta(hours=offset_hours))).isoformat(timespec="seconds")
 
 

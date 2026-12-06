@@ -4,19 +4,33 @@ Present: authors of non-merge commits, bots excluded, who committed to any
 synced repo in the last 365 days. The rules are those of /orphans/.
 """
 import re
+from datetime import datetime
 from html.parser import HTMLParser
 
 import pytest
 from fastapi import HTTPException
 from starlette.requests import Request
 
+import kospex.orphans
 from kospex_query import KospexQuery
-from test_repos_page_stats import REPOS, _when, db, kweb  # noqa: F401 (fixtures)
+from test_repos_page_stats import NOW, REPOS, _when, db, kweb  # noqa: F401 (fixtures)
 
 API = "github.com~acme~api"
 OLD = "github.com~acme~old"
 BOTS = "github.com~acme~bots"
 LEGACY = "github.com~acme~legacy"
+
+
+class _FixedClock(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return NOW.astimezone(tz) if tz else NOW.replace(tzinfo=None)
+
+
+@pytest.fixture(autouse=True)
+def today(monkeypatch):
+    """kospex.orphans counts days from the day the commit dates were built."""
+    monkeypatch.setattr(kospex.orphans, "datetime", _FixedClock)
 
 
 def _commit(db, repo_id, email, days_ago, hash, parents=1):
