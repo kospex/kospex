@@ -77,6 +77,7 @@
                         {% if by != 'repos' %}<input type="hidden" name="by" value="{{ by }}" />{% endif %}
                         {% if transitive %}<input type="hidden" name="transitive" value="1" />{% endif %}
                         <button type="submit" class="px-3 py-2 text-sm bg-gray-100 border border-gray-300 rounded">Search</button>
+                        {% if q %}<a id="clear_search" href="{{ summary_url(id, by=by if by != 'repos' else '', transitive='1' if transitive else '') }}" class="ml-2 text-sm {{ link }}">Clear search</a>{% endif %}
                     </form>
                     {% if q %}
                     {% if results %}
@@ -105,6 +106,8 @@
                 </div>
             </div>
 
+            {# The top 20 ignores the search text, so beside results it reads as matches. #}
+            {% if not q %}
             <div class="bg-white border border-gray-200 rounded-lg shadow-sm mb-8">
                 <div class="p-6">
                     <h2 class="text-2xl font-bold text-gray-900 mb-2">Most used packages</h2>
@@ -142,6 +145,7 @@
                     {% endfor %}
                 </div>
             </div>
+            {% endif %}
         </div>
 
         {% include '_footer_scripts.html' %}

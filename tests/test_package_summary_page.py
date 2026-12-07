@@ -92,6 +92,20 @@ def test_top_20_is_per_ecosystem_and_direct_only_by_default(db):
     assert "only-transitive" in _section(_html(transitive="1"), "top_npm")
 
 
+def test_a_search_replaces_the_top_20_and_can_be_cleared(db):
+    """The top 20 ignores the search text, so beside results it reads as matches."""
+    searching = _html(q="expre")
+    assert 'id="top_npm"' not in searching
+    assert 'id="clear_search" href="/dependencies/summary/"' in searching
+    assert 'id="top_npm"' in _html()
+    assert 'id="clear_search"' not in _html()
+
+
+def test_clearing_a_search_keeps_the_other_options(db):
+    link = re.search(r'id="clear_search" href="([^"]+)"', _html(A, q="x", by="versions", transitive="1"))
+    assert link.group(1) == f"/dependencies/summary/{A}?by=versions&amp;transitive=1"
+
+
 def test_the_options_keep_each_other(db):
     html = _html(by="versions")
     toggle = re.search(r'id="toggle_transitive"[^>]*href="([^"]+)"|href="([^"]+)"[^>]*id="toggle_transitive"', html)
