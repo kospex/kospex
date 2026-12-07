@@ -2547,18 +2547,75 @@ def _package_records_for(id):
     return params, kquery, records
 
 
+def _package_list_page(request, id, ecosystem, include_transitive, q, sort, order, page,
+                       download):
+    """Every package of one ecosystem in a scope: the page, or the whole filtered
+    and sorted list as CSV. Options are checked before anything is read."""
+    if ecosystem not in package_types():
+        raise HTTPException(
+            status_code=400, detail=f"ecosystem must be one of {', '.join(package_types())}.")
+    sort = sort or "repos"
+    if sort not in package_summary.LIST_SORTS:
+        raise HTTPException(
+            status_code=400, detail=f"sort must be one of {', '.join(package_summary.LIST_SORTS)}.")
+    if order not in (None, "", "asc", "desc"):
+        raise HTTPException(status_code=400, detail="order must be asc or desc.")
+    try:
+        page_number = int(str(page))
+    except ValueError:
+        page_number = 0
+    if page_number < 1:
+        raise HTTPException(status_code=400, detail="page must be a number from 1.")
+
+    params, kquery, records = _package_records_for(id)
+    packages = package_summary.package_list(
+        records, ecosystem, include_transitive, q, sort, order or None)
+
+    if download:
+        cells = [{"ecosystem": ecosystem, "package": p["name"], "use": p["use"],
+                  "repos": p["repos"], "versions": p["versions"], "usages": p["usages"]}
+                 for p in packages]
+        return download_csv_fastapi(
+            [{key: spreadsheet_safe(value) for key, value in row.items()} for row in cells],
+            f"packages_{ecosystem}.csv",
+            fieldnames=["ecosystem", "package", "use", "repos", "versions", "usages"])
+
+    totals = {t["ecosystem"]: t for t in package_summary.ecosystem_totals(records)}.get(ecosystem)
+    context = {
+        "id": id, "ecosystem": ecosystem, "transitive": include_transitive,
+        "q": (q or "").strip(), "sort": sort,
+        "order": order or ("asc" if sort == "name" else "desc"),
+        "totals": totals,
+        "paged": package_summary.page_of(packages, page_number),
+        "unread": package_summary.unread_files(
+            kquery.get_dependency_files(request_id=params),
+            kquery.extraction_outcomes(params)),
+        "osi_url": f"/osi/{id}" if id else "/osi/",
+        **KospexWeb.scope_context(params, "Package list"),
+    }
+    return templates.TemplateResponse(request, "dependencies_summary_list.html", context)
+
+
 # Declared before /dependencies/{id}, which would otherwise read "summary" as a scope.
 @app.get("/dependencies/summary/", response_class=HTMLResponse)
 @app.get("/dependencies/summary/{id}", response_class=HTMLResponse)
 def dependencies_summary(
     request: Request, id: Optional[str] = None, by: str = "repos",
-    transitive: Optional[str] = None,
+    transitive: Optional[str] = None, ecosystem: Optional[str] = None,
+    q: Optional[str] = None, sort: Optional[str] = None, order: Optional[str] = None,
+    page: str = "1", download: Optional[str] = None,
 ):
     """What a scope is built from: packages per ecosystem and the 20 most used in
-    each. Finding one package is /dependencies/search/."""
+    each. With `ecosystem`, every package of that one (sort, filter, paging, CSV).
+    Finding one package across ecosystems is /dependencies/search/."""
     try:
         if by not in ("repos", "versions"):
             raise HTTPException(status_code=400, detail="by must be repos or versions.")
+        if ecosystem:
+            return _package_list_page(request, id, ecosystem, transitive == "1", q, sort,
+                                      order, page, download)
+        if download:
+            raise HTTPException(status_code=400, detail="Choose an ecosystem to download.")
         params, kquery, records = _package_records_for(id)
 
         include_transitive = transitive == "1"
