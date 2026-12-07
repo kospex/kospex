@@ -18,6 +18,10 @@ No database migration.
   offers a search of every ecosystem, and `?name=` alone lists the ecosystems that have it.
   "Where it is used" names the package and ecosystem and, from a repository or organisation,
   links to the wider usage.
+- **Package summary** (`/dependencies/summary/...`) shows how many packages an estate,
+  organisation or repository consumes per ecosystem (direct, only transitive, and not
+  stated), the 20 most used in each by repositories or versions, and a search by part of a
+  name across ecosystems. `/dependencies/` links to it.
 - The dependencies page for one file shows the date of its last commit, with the author
   and committer email.
 - The repository page and its dependencies page warn when the repository's last sync is

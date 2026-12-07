@@ -324,3 +324,11 @@ def package_url(scope_id, ecosystem, name, **extra):
     query = {**({"ecosystem": ecosystem} if ecosystem else {}), "name": name,
              **{key: value for key, value in extra.items() if value}}
     return f"{path}?{urlencode(query)}"
+
+
+def summary_url(scope_id, **options):
+    """The summary page for a scope. Options left empty are dropped, so a link
+    never carries a default."""
+    path = "/dependencies/summary/" + (quote(scope_id, safe="~") if scope_id else "")
+    query = {key: value for key, value in options.items() if value}
+    return f"{path}?{urlencode(query)}" if query else path
