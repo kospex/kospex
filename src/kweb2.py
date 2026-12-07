@@ -1522,10 +1522,10 @@ def _developer_technology(author_email):
     """An author's languages, with the radar chart's labels and datapoints."""
     techs = KospexQuery().author_languages(author_email)
     for t in techs:
-        # Currency is how recently they worked in it (last_seen), not how
+        # Usage is how recently they worked in it (last_seen), not how
         # long (days_active). The bands are the ones /summary/ uses.
         status = KospexUtils.development_status(t.get("last_seen"))
-        t["currency"] = "Dormant" if status == "Unmaintained" else status
+        t["usage"] = "Dormant" if status == "Unmaintained" else status
     # The chart is small: eight named languages. The table keeps them all.
     top = [t for t in techs if t["language"] != "Unknown"][:8]
     return techs, [t["language"] for t in top], [t["commits"] for t in top]

@@ -14,6 +14,6 @@ Aging 91-180, Stale 181-365, Dormant over 365 (the function's "Unmaintained", la
 `/summary/` labels it).
 
 ## Files changed
-- `src/kweb2.py` - `_developer_technology()` adds `currency` to each row.
+- `src/kweb2.py` - `_developer_technology()` adds `usage` to each row.
 - `src/templates/developer_view.html` - the column and pill; default sort moved to column 2.
 - `tests/test_author_languages.py` - column order, and the band boundaries.
