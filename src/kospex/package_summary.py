@@ -172,6 +172,121 @@ def package_usage(rows):
     }
 
 
+def _new_view():
+    return {"repos": set(), "versions": set(), "usages": 0}
+
+
+def _add_to_view(view, row, version):
+    view["repos"].add(row.get("_repo_id"))
+    if version is not None:
+        view["versions"].add(version)
+    view["usages"] += 1
+
+
+def package_records(rows):
+    """One record per package (ecosystem, normalised name) over every row of a scope.
+
+    `direct` is the same figures over the rows that declare the package (anything
+    but transitive or not stated); the record's own figures count every row.
+    First-party references are counted only in `first_party`.
+    """
+    packages = {}
+    first_party = {}
+    repos = {}
+    transitive_repos = {}
+    transitive_uses = {}
+    for row in rows:
+        ecosystem = row.get("package_type")
+        if is_first_party(row):
+            first_party[ecosystem] = first_party.get(ecosystem, 0) + 1
+            continue
+        name = row_package_name(row)
+        record = packages.setdefault((ecosystem, normalise_name(ecosystem, name)), {
+            "ecosystem": ecosystem, "name": name, **_new_view(), "direct": _new_view(),
+            "has_direct": False, "has_transitive": False, "has_not_stated": False})
+        version = version_key(row)
+        _add_to_view(record, row, version)
+        repos.setdefault(ecosystem, set()).add(row.get("_repo_id"))
+        state = use_state(row)
+        if state == "transitive":
+            record["has_transitive"] = True
+            transitive_repos.setdefault(ecosystem, set()).add(row.get("_repo_id"))
+            transitive_uses[ecosystem] = transitive_uses.get(ecosystem, 0) + 1
+        elif state == "not stated":
+            record["has_not_stated"] = True
+        else:
+            record["has_direct"] = True
+            _add_to_view(record["direct"], row, version)
+    return {"packages": packages, "first_party": first_party,
+            "repos": {eco: len(ids) for eco, ids in repos.items()},
+            "transitive_repos": {eco: len(ids) for eco, ids in transitive_repos.items()},
+            "transitive_uses": transitive_uses}
+
+
+def ecosystem_totals(records):
+    """A row per ecosystem, the largest first. `direct`, `only_transitive` and
+    `not_stated` add up to `packages`: a package declared anywhere is direct, one
+    with a transitive row and nothing stated is only transitive, and the rest have
+    a row from a lockfile that does not say. `transitive_uses` is None when no row
+    in scope is transitive, which is not the same as 0."""
+    totals = {}
+    for record in records["packages"].values():
+        total = totals.setdefault(record["ecosystem"], {
+            "ecosystem": record["ecosystem"], "packages": 0, "versions": 0, "direct": 0,
+            "only_transitive": 0, "not_stated": 0})
+        total["packages"] += 1
+        total["versions"] += len(record["versions"])
+        if record["has_direct"]:
+            total["direct"] += 1
+        elif record["has_transitive"] and not record["has_not_stated"]:
+            total["only_transitive"] += 1
+        else:
+            total["not_stated"] += 1
+    for ecosystem in set(records["first_party"]) - set(totals):
+        totals[ecosystem] = {"ecosystem": ecosystem, "packages": 0, "versions": 0,
+                             "direct": 0, "only_transitive": 0, "not_stated": 0}
+    for ecosystem, total in totals.items():
+        total["repos"] = records["repos"].get(ecosystem, 0)
+        total["transitive_uses"] = records["transitive_uses"].get(ecosystem)
+        total["transitive_repos"] = records["transitive_repos"].get(ecosystem, 0)
+        total["first_party"] = records["first_party"].get(ecosystem, 0)
+    return sorted(totals.values(), key=lambda t: (-t["packages"], t["ecosystem"] or ""))
+
+
+def top_packages(records, ecosystem, by="repos", include_transitive=False, limit=20):
+    """The packages of one ecosystem used most, by repositories or by versions.
+    Counts the rows that declare a package unless `include_transitive`; a package
+    with no such row is left out. Ties are by name."""
+    ranked = []
+    for record in records["packages"].values():
+        if record["ecosystem"] != ecosystem:
+            continue
+        view = record if include_transitive else record["direct"]
+        if not view["usages"]:
+            continue
+        ranked.append({"name": record["name"], "repos": len(view["repos"]),
+                       "versions": len(view["versions"]), "usages": view["usages"]})
+    ranked.sort(key=lambda p: (-p[by], p["name"]))
+    return ranked[:limit]
+
+
+def search_packages(records, text, limit=100):
+    """Packages whose name contains `text`, ignoring case, across ecosystems, and
+    how many matched in all. A PyPI name matches however its separators are written."""
+    needle = (text or "").strip().lower()
+    if not needle:
+        return [], 0
+    pypi_needle = normalise_name("pypi", needle)
+    found = []
+    for (ecosystem, key), record in records["packages"].items():
+        haystack = key.lower()
+        if needle in haystack or (ecosystem == "pypi" and pypi_needle in haystack):
+            found.append({"ecosystem": ecosystem, "name": record["name"],
+                          "repos": len(record["repos"]), "versions": len(record["versions"])})
+    found.sort(key=lambda p: (-p["repos"], p["ecosystem"] or "", p["name"]))
+    return found[:limit], len(found)
+
+
 def unread_files(dependency_files, outcomes):
     """Why some dependency files in scope may be hiding a use of a package, or
     None when every one was read. A file read and found to declare nothing is
