@@ -95,14 +95,16 @@
                     {% for t in totals %}
                     <h3 class="mt-6 mb-2 text-xl font-bold text-gray-900">Top {{ tops[t.ecosystem] | length }} {{ t.ecosystem }}</h3>
                     <div class="overflow-x-auto">
-                        <table id="top_{{ t.ecosystem }}" class="min-w-full divide-y divide-gray-200">
+                        {# Fixed layout: auto layout sized each table to its longest name #}
+                        <table id="top_{{ t.ecosystem }}" class="min-w-full divide-y divide-gray-200" style="table-layout: fixed; width: 100%">
+                            <col style="width: 55%"><col style="width: 15%"><col style="width: 15%"><col style="width: 15%">
                             <thead class="bg-gray-50"><tr>
                                 {% for heading in ('Package', 'Repos', 'Versions', 'Usages') %}<th class="{{ th }}">{{ heading }}</th>{% endfor %}
                             </tr></thead>
                             <tbody class="bg-white divide-y divide-gray-200">
                                 {% for p in tops[t.ecosystem] %}
                                 <tr>
-                                    <td class="{{ td }}"><a href="{{ package_url(id, t.ecosystem, p.name) }}" class="{{ link }}">{{ p.name }}</a></td>
+                                    <td class="px-6 py-4 text-sm text-gray-900" style="overflow-wrap: anywhere"><a href="{{ package_url(id, t.ecosystem, p.name) }}" class="{{ link }}">{{ p.name }}</a></td>
                                     <td class="{{ td }}">{{ '{:,}'.format(p.repos) }}</td>
                                     <td class="{{ td }}">{{ '{:,}'.format(p.versions) }}</td>
                                     <td class="{{ td }}">{{ '{:,}'.format(p.usages) }}</td>

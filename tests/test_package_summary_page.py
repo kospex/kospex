@@ -91,6 +91,16 @@ def test_top_20_is_per_ecosystem_and_direct_only_by_default(db):
     assert "only-transitive" in _section(_html(transitive="1"), "top_npm")
 
 
+def test_every_top_20_table_has_the_same_column_widths(db):
+    """Auto layout sizes each table to its longest name, so the columns of one
+    ecosystem sat in different places from the next."""
+    html = _html()
+    for ecosystem in ("npm", "pypi"):
+        section = _section(html, f"top_{ecosystem}")
+        assert 'table-layout: fixed' in html.split(f'id="top_{ecosystem}"')[1].split(">")[0]
+        assert re.findall(r'<col style="width: (\d+)%">', section) == ["55", "15", "15", "15"]
+
+
 def test_the_options_keep_each_other(db):
     html = _html(by="versions")
     toggle = re.search(r'id="toggle_transitive"[^>]*href="([^"]+)"|href="([^"]+)"[^>]*id="toggle_transitive"', html)
