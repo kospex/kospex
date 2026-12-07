@@ -25,8 +25,7 @@ def _call(id=None, **query):
     request = Request({"type": "http", "method": "GET", "path": path, "headers": [],
                        "query_string": urlencode(query).encode(), "app": kweb2.app})
     return kweb2.dependencies_summary(
-        request, id=id, q=query.get("q"), by=query.get("by", "repos"),
-        transitive=query.get("transitive"))
+        request, id=id, by=query.get("by", "repos"), transitive=query.get("transitive"))
 
 
 def _html(id=None, **query):
@@ -92,20 +91,6 @@ def test_top_20_is_per_ecosystem_and_direct_only_by_default(db):
     assert "only-transitive" in _section(_html(transitive="1"), "top_npm")
 
 
-def test_a_search_replaces_the_top_20_and_can_be_cleared(db):
-    """The top 20 ignores the search text, so beside results it reads as matches."""
-    searching = _html(q="expre")
-    assert 'id="top_npm"' not in searching
-    assert 'id="clear_search" href="/dependencies/summary/"' in searching
-    assert 'id="top_npm"' in _html()
-    assert 'id="clear_search"' not in _html()
-
-
-def test_clearing_a_search_keeps_the_other_options(db):
-    link = re.search(r'id="clear_search" href="([^"]+)"', _html(A, q="x", by="versions", transitive="1"))
-    assert link.group(1) == f"/dependencies/summary/{A}?by=versions&amp;transitive=1"
-
-
 def test_the_options_keep_each_other(db):
     html = _html(by="versions")
     toggle = re.search(r'id="toggle_transitive"[^>]*href="([^"]+)"|href="([^"]+)"[^>]*id="toggle_transitive"', html)
@@ -119,31 +104,6 @@ def test_the_options_keep_each_other(db):
 def test_by_versions_orders_the_top_20_by_versions(db):
     top = _section(_html(by="versions"), "top_npm")
     assert top.index("express") < top.index("lodash")      # express has two versions
-
-
-def test_search_lists_matches_that_link_to_the_package_page(db):
-    html = _html(q="expre")
-    results = _section(html, "search_results")
-    assert 'href="/dependencies/package/?ecosystem=npm&amp;name=express"' in results
-    assert "1 package matches" in _text(html)
-
-
-def test_search_with_no_match_says_so(db):
-    assert "No packages match" in _text(_html(q="zzz-none"))
-
-
-@pytest.mark.parametrize("q", ["<img src=x onerror=alert(1)>", "100%", '"><script>alert(1)</script>'])
-def test_search_text_is_escaped(db, q):
-    html = _html(q=q)
-    assert q not in html or q == "100%"
-    assert "<img src=x" not in html and "<script>alert(1)" not in html
-
-
-def test_a_package_name_with_markup_is_escaped_and_url_encoded(db):
-    _add(db, dep(A, "package.json", "npm", "<b>x&y/z", "1.0.0"))
-    html = _html(q="x&y")
-    assert "<b>x&y/z" not in html
-    assert "name=%3Cb%3Ex%26y%2Fz" in html
 
 
 def test_a_scope_names_itself_in_the_heading(db):
@@ -176,9 +136,10 @@ def test_unknown_repo_is_404(db):
 
 def test_summary_url_encodes_and_drops_empty_options():
     assert ps.summary_url(None) == "/dependencies/summary/"
-    assert ps.summary_url("github.com~acme", by="versions", transitive="1", q="") == \
+    assert ps.summary_url("github.com~acme", by="versions", transitive="1") == \
         "/dependencies/summary/github.com~acme?by=versions&transitive=1"
-    assert ps.summary_url(None, q="a&b/c") == "/dependencies/summary/?q=a%26b%2Fc"
+    assert ps.summary_url("github.com~acme", by="", transitive="") == \
+        "/dependencies/summary/github.com~acme"
 
 
 def test_summary_route_is_declared_before_the_scope_route():
@@ -192,3 +153,9 @@ def test_dependencies_page_links_to_the_summary(db):
                        "headers": [], "query_string": b"", "app": kweb2.app})
     html = kweb2.dependencies(request, id=B, file_path=None).body.decode()
     assert f'href="/dependencies/summary/{B}"' in html
+
+
+def test_the_summary_has_a_search_box_that_goes_to_the_search_page(db):
+    html = _html(A)
+    assert f'action="/dependencies/search/{A}"' in html
+    assert 'id="search_results"' not in html

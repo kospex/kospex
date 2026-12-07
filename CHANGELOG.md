@@ -20,8 +20,10 @@ No database migration.
   links to the wider usage.
 - **Package summary** (`/dependencies/summary/...`) shows how many packages an estate,
   organisation or repository consumes per ecosystem (direct, only transitive, and not
-  stated), the 20 most used in each by repositories or versions, and a search by part of a
-  name across ecosystems. `/dependencies/` links to it.
+  stated) and the 20 most used in each by repositories or versions. `/dependencies/` links
+  to it.
+- **Package search** (`/dependencies/search/...?q=`) finds packages by part of a name across
+  ecosystems, within a scope, each linking to its package page.
 - The dependencies page for one file shows the date of its last commit, with the author
   and committer email.
 - The repository page and its dependencies page warn when the repository's last sync is

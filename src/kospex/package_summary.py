@@ -326,9 +326,18 @@ def package_url(scope_id, ecosystem, name, **extra):
     return f"{path}?{urlencode(query)}"
 
 
+def _scope_page_url(page, scope_id, options):
+    path = f"/dependencies/{page}/" + (quote(scope_id, safe="~") if scope_id else "")
+    query = {key: value for key, value in options.items() if value}
+    return f"{path}?{urlencode(query)}" if query else path
+
+
 def summary_url(scope_id, **options):
     """The summary page for a scope. Options left empty are dropped, so a link
     never carries a default."""
-    path = "/dependencies/summary/" + (quote(scope_id, safe="~") if scope_id else "")
-    query = {key: value for key, value in options.items() if value}
-    return f"{path}?{urlencode(query)}" if query else path
+    return _scope_page_url("summary", scope_id, options)
+
+
+def search_url(scope_id, **options):
+    """The package search page for a scope (option `q`, the text to find)."""
+    return _scope_page_url("search", scope_id, options)

@@ -71,54 +71,25 @@
 
             <div class="bg-white border border-gray-200 rounded-lg shadow-sm mb-8">
                 <div class="p-6">
-                    <h2 class="text-2xl font-bold text-gray-900 mb-2">Search packages</h2>
-                    <form method="get" action="{{ summary_url(id) }}" class="mb-4">
-                        <input type="text" name="q" value="{{ q }}" placeholder="Part of a package name" class="border border-gray-300 rounded px-3 py-2 text-sm" />
-                        {% if by != 'repos' %}<input type="hidden" name="by" value="{{ by }}" />{% endif %}
-                        {% if transitive %}<input type="hidden" name="transitive" value="1" />{% endif %}
+                    <h2 class="text-2xl font-bold text-gray-900 mb-2">Find a package</h2>
+                    <form method="get" action="{{ search_url(id) }}">
+                        <input type="text" name="q" placeholder="Part of a package name" class="border border-gray-300 rounded px-3 py-2 text-sm" />
                         <button type="submit" class="px-3 py-2 text-sm bg-gray-100 border border-gray-300 rounded">Search</button>
-                        {% if q %}<a id="clear_search" href="{{ summary_url(id, by=by if by != 'repos' else '', transitive='1' if transitive else '') }}" class="ml-2 text-sm {{ link }}">Clear search</a>{% endif %}
                     </form>
-                    {% if q %}
-                    {% if results %}
-                    <p class="mb-2 text-sm text-gray-700">{{ plural(matched, 'package') }} match{{ 'es' if matched == 1 }}{% if matched > results | length %}; the first {{ results | length }} are shown{% endif %}.</p>
-                    <div class="overflow-x-auto">
-                        <table id="search_results" class="min-w-full divide-y divide-gray-200">
-                            <thead class="bg-gray-50"><tr>
-                                {% for heading in ('Ecosystem', 'Package', 'Repos', 'Versions') %}<th class="{{ th }}">{{ heading }}</th>{% endfor %}
-                            </tr></thead>
-                            <tbody class="bg-white divide-y divide-gray-200">
-                                {% for p in results %}
-                                <tr>
-                                    <td class="{{ td }}">{{ p.ecosystem }}</td>
-                                    <td class="{{ td }}"><a href="{{ package_url(id, p.ecosystem, p.name) }}" class="{{ link }}">{{ p.name }}</a></td>
-                                    <td class="{{ td }}">{{ '{:,}'.format(p.repos) }}</td>
-                                    <td class="{{ td }}">{{ '{:,}'.format(p.versions) }}</td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                    {% else %}
-                    <p id="no_matches" class="text-sm text-gray-700">No packages match <span class="font-mono">{{ q }}</span>.</p>
-                    {% endif %}
-                    {% endif %}
                 </div>
             </div>
 
-            {# The top 20 ignores the search text, so beside results it reads as matches. #}
-            {% if not q %}
             <div class="bg-white border border-gray-200 rounded-lg shadow-sm mb-8">
                 <div class="p-6">
                     <h2 class="text-2xl font-bold text-gray-900 mb-2">Most used packages</h2>
                     <p class="mb-4 text-sm text-gray-700">
-                        {{ option('Most repos', 'sort_repos', summary_url(id, q=q, transitive='1' if transitive else ''), by == 'repos') }} ·
-                        {{ option('Most versions', 'sort_versions', summary_url(id, q=q, by='versions', transitive='1' if transitive else ''), by == 'versions') }}
+                        {{ option('Most repos', 'sort_repos', summary_url(id, transitive='1' if transitive else ''), by == 'repos') }} ·
+                        {{ option('Most versions', 'sort_versions', summary_url(id, by='versions', transitive='1' if transitive else ''), by == 'versions') }}
                         &nbsp;|&nbsp;
                         {% if transitive %}
-                        Counting every row. {{ option('Direct only', 'toggle_transitive', summary_url(id, q=q, by=by if by != 'repos' else ''), false) }}
+                        Counting every row. {{ option('Direct only', 'toggle_transitive', summary_url(id, by=by if by != 'repos' else ''), false) }}
                         {% else %}
-                        Counting direct rows. {{ option('Include transitive', 'toggle_transitive', summary_url(id, q=q, by=by if by != 'repos' else '', transitive='1'), false) }}
+                        Counting direct rows. {{ option('Include transitive', 'toggle_transitive', summary_url(id, by=by if by != 'repos' else '', transitive='1'), false) }}
                         {% endif %}
                     </p>
                     {% for t in totals %}
@@ -145,7 +116,6 @@
                     {% endfor %}
                 </div>
             </div>
-            {% endif %}
         </div>
 
         {% include '_footer_scripts.html' %}
