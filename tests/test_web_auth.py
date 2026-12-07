@@ -10,7 +10,7 @@ import re
 import threading
 from http.cookies import SimpleCookie
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import pytest
 from jinja2 import Environment, FileSystemLoader
@@ -92,7 +92,7 @@ def _assert_needs_login(method, path, headers=None):
         assert json.loads(body) == {"error": "unauthorized"}
     else:
         assert status == 303, (method, path)
-        assert response_headers["location"] == "/login"
+        assert urlsplit(response_headers["location"]).path == "/login"  # a GET also carries ?next=
 
 
 def test_every_route_refuses_without_credentials(kweb_auth):
@@ -192,7 +192,7 @@ def test_made_up_cookie_is_refused(kweb_auth, value):
     headers = {"cookie": f"kospex_session_8000={value}".encode("utf-8")}
     status, response_headers, _ = call(kweb2.app, "GET", "/help/", headers)
     assert status == 303
-    assert response_headers["location"] == "/login"
+    assert urlsplit(response_headers["location"]).path == "/login"
 
 
 def test_session_expires_after_8_hours():
@@ -231,7 +231,7 @@ def test_bearer_opens_api_only(kweb_auth):
     assert call(kweb2.app, "GET", "/api/health", lower)[0] == 200
     status, headers, _ = call(kweb2.app, "GET", "/help/", BEARER)
     assert status == 303
-    assert headers["location"] == "/login"
+    assert urlsplit(headers["location"]).path == "/login"
 
 
 @pytest.mark.parametrize("value", [
@@ -616,7 +616,7 @@ def test_mounting_alone_does_not_disable_auth(kweb_auth):
     outer = Starlette(routes=[Mount("/kweb", app=kweb2.app)])
     status, headers, _ = call(outer, "GET", "/kweb/help/")
     assert status == 303
-    assert headers["location"] == "/kweb/login"
+    assert headers["location"] == "/kweb/login?next=%2Fhelp%2F"
     assert call(outer, "GET", "/kweb/api/health")[0] == 401
     assert call(outer, "POST", "/kweb/api/health")[0] == 403
     assert not web_auth.external_auth()

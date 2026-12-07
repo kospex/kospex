@@ -14,6 +14,7 @@ import shlex
 import stat
 import threading
 import time
+from urllib.parse import quote
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Mapping, MutableMapping, Optional
@@ -332,6 +333,45 @@ API_PREFIX = "/api/"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
+NEXT_MAX_LENGTH = 2000
+
+
+def safe_next(value: Optional[str]) -> Optional[str]:
+    """`value` if it is a local path kweb may send a user to after login, else None.
+
+    Only a single-slash path is accepted (CWE-601): not `//host`, not a scheme,
+    not a backslash (browsers treat `\\` as `/`). Printable ASCII only, so no
+    CR or LF can reach a header (CWE-113). The login pages are refused so a
+    login cannot bounce back to itself. None for an empty value too: the caller
+    decides which of the two is worth logging.
+    """
+    if not value or len(value) > NEXT_MAX_LENGTH:
+        return None
+    if not all(32 < ord(c) < 127 for c in value) or "\\" in value:
+        return None
+    if not value.startswith("/") or value.startswith("//"):
+        return None
+    path = value.split("?", 1)[0].split("#", 1)[0].lower()
+    if path.rstrip("/") in ("/login", "/logout"):
+        return None
+    return value
+
+
+def login_url(scope) -> str:
+    """/login, with the page just asked for as `next` when a browser can return to it."""
+    root = scope.get("root_path", "")
+    if scope["method"] != "GET":
+        return root + "/login"
+    target = quote(get_route_path(scope), safe="/%:@!$&'()*+,;=-._~")
+    query = scope.get("query_string", b"").decode("latin-1")
+    if query:
+        target += "?" + query
+    target = safe_next(target)
+    if target is None:
+        return root + "/login"
+    return root + "/login?next=" + quote(target, safe="")
+
+
 def is_public(path: str) -> bool:
     return path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES)
 
@@ -409,4 +449,4 @@ class AuthMiddleware:
             await _send_json(send, 401, {"error": "unauthorized"},
                              [(b"www-authenticate", b"Bearer")])
         else:
-            await _redirect(send, scope.get("root_path", "") + "/login")
+            await _redirect(send, login_url(scope))

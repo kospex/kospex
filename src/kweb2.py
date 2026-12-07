@@ -53,6 +53,7 @@ from kospex.web_auth import (
     external_auth,
     get_state,
     prepare_for_server,
+    safe_next,
     use_external_auth,  # re-exported: an embedding app calls kweb2.use_external_auth()
 )
 import kospex.orphans as KospexOrphans
@@ -559,9 +560,30 @@ def _require_builtin_auth():
 
 
 @app.get("/login", response_class=HTMLResponse, include_in_schema=False)
-def login_page(request: Request):
+def login_page(request: Request, next: str = ""):
     _require_builtin_auth()
-    return templates.TemplateResponse(request, "login.html", {"failed": False})
+    return templates.TemplateResponse(
+        request, "login.html", {"failed": False, "next": _login_next(request, next)})
+
+
+def _login_next(request: Request, raw: str) -> str:
+    """The page to return to after login, or "" for the home page.
+
+    A target that fails the check is logged as a suspicious event. It is
+    attacker-controlled, so only ascii() of a truncated copy is written: a CR or
+    LF shows as the text \\n and cannot start a forged log line (CWE-117). The
+    form body, which holds the passphrase, is never logged.
+    """
+    if not raw:
+        return ""
+    target = safe_next(raw)
+    if target is None:
+        client = request.client.host if request.client else "unknown"
+        logger.warning(
+            "Refused login return address (possible open redirect probe): client=%s length=%d value=%s",
+            ascii(client), len(raw), ascii(raw[:200]))
+        return ""
+    return target
 
 
 # One login check at a time, process-wide, held through a failure's delay, so
@@ -570,9 +592,9 @@ LOGIN_LOCK = threading.Lock()
 
 
 @app.post("/login", response_class=HTMLResponse, include_in_schema=False)
-def login(request: Request, passphrase: str = Form("")):
-    """Start a session. Always lands on the home page: there is no "return to"
-    parameter, so nothing can be made into an open redirect (CWE-601).
+def login(request: Request, passphrase: str = Form(""), next: str = Form("")):
+    """Start a session, and send the user to `next` if it is a local path
+    (safe_next), else the home page, so it cannot be made an open redirect (CWE-601).
 
     A wrong passphrase waits a second before answering. A plain def runs in the
     threadpool, so the wait holds up no other request. While one attempt is
@@ -581,17 +603,18 @@ def login(request: Request, passphrase: str = Form("")):
     """
     _require_builtin_auth()
     state = get_state()
+    target = _login_next(request, next)
     if not LOGIN_LOCK.acquire(blocking=False):
         return templates.TemplateResponse(
-            request, "login.html", {"busy": True}, status_code=429)
+            request, "login.html", {"busy": True, "next": target}, status_code=429)
     try:
         if not state.check_passphrase(passphrase):
             time.sleep(1)
             return templates.TemplateResponse(
-                request, "login.html", {"failed": True}, status_code=401)
+                request, "login.html", {"failed": True, "next": target}, status_code=401)
     finally:
         LOGIN_LOCK.release()
-    response = RedirectResponse(request.scope.get("root_path", "") + "/", status_code=303)
+    response = RedirectResponse(request.scope.get("root_path", "") + (target or "/"), status_code=303)
     # Not Secure: kweb is served over plain HTTP.
     response.set_cookie(
         cookie_name(request.scope), state.sessions.create(),
