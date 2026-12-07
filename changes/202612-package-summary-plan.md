@@ -32,11 +32,11 @@
 | Deleted files, one query per repository (315 repos) | 1.6 s |
 | Deleted files, one query for the whole table | 0.64 s |
 
-About 2 to 3 seconds uncached for the whole estate, so the page caches its result per scope (`cached_query`) and reads the deleted files in one query. The figures the page will show, from a trial run of the same rules: npm 9,837 packages (4,538 direct, 4,414 only transitive, 30 not stated only, 10,694 first-party references left out), go 666, maven 1,166, pypi 602, nuget 12. Only 64 repositories have npm transitive rows, 2 have PyPI, 43 have go, none have maven or nuget: "not recorded" and "N of M repositories" matter.
+About 2 to 3 seconds uncached for the whole estate, so the page caches its result per scope (`cached_query`) and reads the deleted files in one query. The figures the page will show, from a trial run of the same rules: npm 9,837 packages (4,538 direct, 4,414 only transitive, 885 not stated, 10,694 first-party references left out), go 666, maven 1,166, pypi 602, nuget 12. Only 64 repositories have npm transitive rows, 2 have PyPI, 43 have go, none have maven or nuget: "not recorded" and "N of M repositories" matter.
 
 ## Decisions made in this plan (check these)
 
-- **Direct, only transitive, not stated.** A package is *direct* if any of its rows has use `direct`, `dev`, `peer` or `optional`; *only transitive* if it has transitive rows and no direct or not stated row; *not stated only* if its only rows are `not stated` (yarn.lock, Gradle lockfile). The three add up to the packages total.
+- **Direct, only transitive, not stated.** A package is *direct* if any of its rows has use `direct`, `dev`, `peer` or `optional`; *only transitive* if it has transitive rows and no direct or not stated row; otherwise *not stated*: it has a row from a lockfile that doesn't say (yarn.lock, Gradle lockfile) and no direct row, so it may be direct. The three add up to the packages total. On the real estate 885 npm packages are *not stated*, mostly ones that are transitive in a `package-lock.json` and in a `yarn.lock` in another repository.
 - **Top 20 default is direct rows only** (usages, repos and versions counted over direct rows), as the spec says; "include transitive" counts every row. The totals table always counts every row.
 - **"Direct" means declared in a manifest, not chosen.** Only lockfiles say transitive (npm, pnpm, uv, Go). A `requirements.txt` that is a `pip freeze` or `pip-compile` output makes PyPI "direct" overstated, and only `uv.lock` marks PyPI rows transitive (2 repositories here). The page says so under the totals table. Treating a `requirements.txt` entry absent from `pyproject.toml` as transitive needs a per-repository rule across two files and is not done here.
 - **Sort for the top 20:** "Most repos" and "Most versions", ties by name. Not a ranking of risk.
@@ -64,7 +64,7 @@ About 2 to 3 seconds uncached for the whole estate, so the page caches its resul
 - Consumes: `normalise_name`, `row_package_name`, `is_first_party`, `version_key`, `use_state` (PR 2).
 - Produces (`rows` are `dependency_data` dicts):
   - `package_records(rows) -> dict`: `{"packages": {(ecosystem, name): record}, "first_party": {ecosystem: int}, "repos_with_transitive": {ecosystem: int}, "repos": {ecosystem: int}}`. A record is `{"ecosystem", "name", "repos": set, "versions": set, "usages": int, "direct": {"repos": set, "versions": set, "usages": int}, "has_direct": bool, "has_transitive": bool, "has_not_stated": bool}`. `name` is the alias target as first written; the key uses `normalise_name`. Rows with no concrete version add a usage and a repo, not a version.
-  - `ecosystem_totals(records) -> list[dict]`, sorted by packages descending: `{"ecosystem", "packages", "versions", "repos", "direct", "only_transitive", "not_stated_only", "transitive_uses": int | None, "transitive_repos": int, "first_party": int}`. `transitive_uses` is `None` when the ecosystem has no transitive row.
+  - `ecosystem_totals(records) -> list[dict]`, sorted by packages descending: `{"ecosystem", "packages", "versions", "repos", "direct", "only_transitive", "not_stated", "transitive_uses": int | None, "transitive_repos": int, "first_party": int}`. `transitive_uses` is `None` when the ecosystem has no transitive row.
   - `top_packages(records, ecosystem, by="repos"|"versions", include_transitive=False, limit=20) -> list[dict]`: `{"name", "repos", "versions", "usages"}`, over direct rows unless `include_transitive`; a package with no rows in that view is left out; ties by name.
   - `search_packages(records, text, limit=100) -> tuple[list[dict], int]`: matching `{"ecosystem", "name", "repos", "versions"}` (all rows counted), and the number that matched in all.
 
@@ -76,7 +76,7 @@ def test_a_package_is_counted_once_across_spellings_and_aliases(): ...
 def test_first_party_rows_are_only_a_separate_figure(): ...
     # workspace row: packages 0, usages 0, totals first_party 1
 def test_direct_only_transitive_and_not_stated_add_up_to_packages(): ...
-    # package.json dev -> direct; package-lock transitive only -> only_transitive; yarn.lock only -> not_stated_only
+    # package.json dev -> direct; package-lock transitive only -> only_transitive; yarn.lock only -> not_stated
 def test_a_package_direct_somewhere_is_not_only_transitive(): ...
 def test_no_transitive_rows_means_none_not_zero(): ...
     # totals["transitive_uses"] is None, transitive_repos == 0
