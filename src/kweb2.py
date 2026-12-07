@@ -206,6 +206,8 @@ def builtin_auth():
 
 templates.env.globals["builtin_auth"] = builtin_auth
 templates.env.globals.update(package_url=package_summary.package_url,
+                             summary_url=package_summary.summary_url,
+                             search_url=package_summary.search_url,
                              row_package_name=package_summary.row_package_name,
                              package_types=package_types)
 
@@ -2525,6 +2527,85 @@ def dependencies_package(
         raise
     except Exception as e:
         logger.error(f"Error in dependencies_package endpoint: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+
+def _package_records_for(id):
+    """(params, KospexQuery, package records) for the summary and search pages: 404
+    for an unknown scope, 400 for one the query refuses. The records are cached
+    per scope until a repository is synced."""
+    params = KospexWeb.get_id_params(id)
+    _require_known_scope(params, id)
+    kquery = KospexQuery()
+    try:
+        records = cached_query(
+            "package_records",
+            lambda: package_summary.package_records(kquery.package_inventory(params)),
+            **params)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return params, kquery, records
+
+
+# Declared before /dependencies/{id}, which would otherwise read "summary" as a scope.
+@app.get("/dependencies/summary/", response_class=HTMLResponse)
+@app.get("/dependencies/summary/{id}", response_class=HTMLResponse)
+def dependencies_summary(
+    request: Request, id: Optional[str] = None, by: str = "repos",
+    transitive: Optional[str] = None,
+):
+    """What a scope is built from: packages per ecosystem and the 20 most used in
+    each. Finding one package is /dependencies/search/."""
+    try:
+        if by not in ("repos", "versions"):
+            raise HTTPException(status_code=400, detail="by must be repos or versions.")
+        params, kquery, records = _package_records_for(id)
+
+        include_transitive = transitive == "1"
+        totals = package_summary.ecosystem_totals(records)
+        context = {
+            "id": id, "by": by, "transitive": include_transitive,
+            "totals": totals,
+            "packages": sum(t["packages"] for t in totals),
+            "versions": sum(t["versions"] for t in totals),
+            "first_party": sum(t["first_party"] for t in totals),
+            "tops": {t["ecosystem"]: package_summary.top_packages(
+                         records, t["ecosystem"], by=by, include_transitive=include_transitive)
+                     for t in totals},
+            "unread": package_summary.unread_files(
+                kquery.get_dependency_files(request_id=params),
+                kquery.extraction_outcomes(params)),
+            "osi_url": f"/osi/{id}" if id else "/osi/",
+            **KospexWeb.scope_context(params, "Package summary"),
+        }
+        return templates.TemplateResponse(request, "dependencies_summary.html", context)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error in dependencies_summary endpoint: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+
+@app.get("/dependencies/search/", response_class=HTMLResponse)
+@app.get("/dependencies/search/{id}", response_class=HTMLResponse)
+def dependencies_search(request: Request, id: Optional[str] = None, q: Optional[str] = None):
+    """Packages in a scope whose name contains the text, across ecosystems."""
+    try:
+        params, kquery, records = _package_records_for(id)
+        results, matched = package_summary.search_packages(records, q)
+        context = {
+            "id": id, "q": (q or "").strip(), "results": results, "matched": matched,
+            "unread": package_summary.unread_files(
+                kquery.get_dependency_files(request_id=params),
+                kquery.extraction_outcomes(params)),
+            "osi_url": f"/osi/{id}" if id else "/osi/",
+            **KospexWeb.scope_context(params, "Package search"),
+        }
+        return templates.TemplateResponse(request, "dependencies_search.html", context)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error in dependencies_search endpoint: {e}")
         raise HTTPException(status_code=500, detail="Internal server error")
 
 

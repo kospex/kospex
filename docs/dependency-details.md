@@ -145,6 +145,39 @@ project pass the gate and then match no packages.
 
 ---
 
+# Package names and case, across registries
+
+A package's name is the key kospex groups, searches and looks up by. Registries do not
+agree on whether `Django` and `django` are one package, and the lookup services do not
+always say so when they don't recognise a spelling. Measured 2026-12-07 against the
+public deps.dev (v3) and OSV (`/v1/query`) APIs, one request per spelling, with a version
+that has known advisories:
+
+| Ecosystem | Registry | deps.dev | OSV | What kospex does |
+|---|---|---|---|---|
+| PyPI | names are equal after PEP 503 (case folded, runs of `-` `_` `.` are one `-`) | any spelling finds the package and returns the canonical name (`typing_extensions`, `Typing.Extensions` → `typing-extensions`) | any spelling returns the same advisories (`Django`, `django`, `DJANGO`: 41 each) | package pages and search group by PEP 503 (`normalise_name`) |
+| NuGet | case-insensitive | `Newtonsoft.Json` and `newtonsoft.json` both found, canonical lower case | same advisory count for both | grouped ignoring case |
+| npm | case-sensitive; legacy mixed-case names exist, and `JSONStream` and `jsonstream` are two packages | exact: `Lodash` is 404 | **`Lodash` returns 200 with no advisories**, the same answer as a package with none | exact match, not normalised |
+| Maven | case-sensitive | exact: `JUnit:JUnit` is 404 | **`JUnit:JUnit` returns 200 with no advisories** | exact match |
+| Go | module paths are case-sensitive, and the proxy escapes upper case | `Gorilla/mux` is found, name echoed as sent | not distinguished by this probe (the version tested has no advisories either way) | exact match |
+
+Consequences:
+
+- **OSV cannot tell "no advisories" from "no such package".** A wrongly cased npm or
+  Maven name looks clean. Whatever sends a name to OSV must send the registry's spelling,
+  and an advisory count of 0 from a name that deps.dev did not find is not evidence of
+  anything.
+- **A name with stray spaces is a different name** to every one of these services and to
+  the package page. kospex does not trim names yet.
+- The Go row is inconclusive, not a finding. Test it with a module that has an advisory
+  before relying on it.
+
+Re-run the probe when this table is used for a decision: registries and both services
+change. The probe is three requests per spelling (deps.dev package, deps.dev version, OSV query)
+and needs no credentials.
+
+---
+
 # Supported formats
 
 Nine file types have a parser, and all nine are claimed by both scan paths

@@ -1,0 +1,171 @@
+"""kweb's package summary page, /dependencies/summary/, by calling the handler."""
+import re
+from urllib.parse import urlencode
+
+import pytest
+from fastapi import HTTPException
+from starlette.requests import Request
+
+import kospex_schema as KospexSchema
+import kweb2
+from kospex import package_summary as ps
+from package_fixtures import A, B, build, dep
+
+
+@pytest.fixture
+def db(tmp_path, monkeypatch):
+    """The page caches per scope, and the cache outlives a test's database."""
+    kweb2.request_cache.clear()
+    yield build(tmp_path, monkeypatch)
+    kweb2.request_cache.clear()
+
+
+def _call(id=None, **query):
+    path = f"/dependencies/summary/{id or ''}"
+    request = Request({"type": "http", "method": "GET", "path": path, "headers": [],
+                       "query_string": urlencode(query).encode(), "app": kweb2.app})
+    return kweb2.dependencies_summary(
+        request, id=id, by=query.get("by", "repos"), transitive=query.get("transitive"))
+
+
+def _html(id=None, **query):
+    return _call(id, **query).body.decode()
+
+
+def _text(fragment):
+    return " ".join(re.sub(r"<[^>]+>", " ", fragment).split())
+
+
+def _section(html, element_id):
+    return html.split(f'id="{element_id}"')[1].split("</table>")[0]
+
+
+def _add(db, *rows):
+    db[KospexSchema.TBL_DEPENDENCY_DATA].insert_all(rows)
+    kweb2.request_cache.clear()
+
+
+def test_totals_say_how_many_packages_and_versions(db):
+    text = _text(_html())
+    # npm: react (and its alias), requests, lodash, express. pypi: typing-extensions, requests
+    assert "consumes 6 packages" in text
+    assert "package versions" in text
+
+
+def test_the_totals_table_has_a_row_per_ecosystem(db):
+    table = _text(_section(_html(), "totals_table"))
+    assert "npm 4 " in table and "pypi 2 " in table
+
+
+def test_an_ecosystem_with_no_transitive_data_says_not_recorded(db):
+    assert "not recorded" in _text(_section(_html(), "totals_table"))
+
+
+def test_partial_transitive_data_says_how_many_repositories(db):
+    _add(db, dep(A, "package-lock.json", "npm", "express", package_use="transitive"))
+    assert "1 of 3 repos" in _text(_section(_html(), "totals_table"))
+
+
+def test_first_party_references_are_a_note_not_a_package(db):
+    _add(db, dep(A, "package.json", "npm", "app", "workspace:*", version_kind="workspace",
+                 resolved_version="workspace:*"))
+    html = _html()
+    assert "consumes 6 packages" in _text(html)
+    assert "1 first-party reference" in _text(html)
+
+
+def test_the_unread_files_warning_is_shown(db):
+    assert 'id="unread_files"' in _html()
+
+
+def test_direct_means_declared_in_a_manifest(db):
+    assert "declared in a manifest" in _text(_html())
+
+
+def test_top_20_is_per_ecosystem_and_direct_only_by_default(db):
+    _add(db, dep(A, "package-lock.json", "npm", "only-transitive", package_use="transitive"))
+    html = _html()
+    assert 'id="top_npm"' in html and 'id="top_pypi"' in html
+    assert "express" in _section(html, "top_npm")
+    assert "only-transitive" not in _section(html, "top_npm")
+    assert "only-transitive" in _section(_html(transitive="1"), "top_npm")
+
+
+def test_every_top_20_table_has_the_same_column_widths(db):
+    """Auto layout sizes each table to its longest name, so the columns of one
+    ecosystem sat in different places from the next."""
+    html = _html()
+    for ecosystem in ("npm", "pypi"):
+        section = _section(html, f"top_{ecosystem}")
+        assert 'table-layout: fixed' in html.split(f'id="top_{ecosystem}"')[1].split(">")[0]
+        assert re.findall(r'<col style="width: (\d+)%">', section) == ["55", "15", "15", "15"]
+
+
+def test_the_options_keep_each_other(db):
+    html = _html(by="versions")
+    toggle = re.search(r'id="toggle_transitive"[^>]*href="([^"]+)"|href="([^"]+)"[^>]*id="toggle_transitive"', html)
+    href = next(g for g in toggle.groups() if g)
+    assert "by=versions" in href and "transitive=1" in href
+    html = _html(transitive="1")
+    href = re.search(r'<a [^>]*id="sort_versions"[^>]*>', html).group(0)
+    assert "by=versions" in href and "transitive=1" in href
+
+
+def test_by_versions_orders_the_top_20_by_versions(db):
+    top = _section(_html(by="versions"), "top_npm")
+    assert top.index("express") < top.index("lodash")      # express has two versions
+
+
+def test_a_scope_names_itself_in_the_heading(db):
+    assert "acme/a consumes" in _text(_html(A))
+
+
+def test_an_empty_scope_renders(db):
+    db.execute(f"DELETE FROM {KospexSchema.TBL_DEPENDENCY_DATA}")
+    kweb2.request_cache.clear()
+    assert "consumes 0 packages" in _text(_html(B))
+
+
+def test_bad_sort_is_400(db):
+    with pytest.raises(HTTPException) as error:
+        _call(by="nope")
+    assert error.value.status_code == 400
+
+
+def test_developer_scope_is_400(db):
+    with pytest.raises(HTTPException) as error:
+        _call("YUBleGFtcGxlLmNvbQ==")
+    assert error.value.status_code == 400
+
+
+def test_unknown_repo_is_404(db):
+    with pytest.raises(HTTPException) as error:
+        _call("github.com~acme~nope")
+    assert error.value.status_code == 404
+
+
+def test_summary_url_encodes_and_drops_empty_options():
+    assert ps.summary_url(None) == "/dependencies/summary/"
+    assert ps.summary_url("github.com~acme", by="versions", transitive="1") == \
+        "/dependencies/summary/github.com~acme?by=versions&transitive=1"
+    assert ps.summary_url("github.com~acme", by="", transitive="") == \
+        "/dependencies/summary/github.com~acme"
+
+
+def test_summary_route_is_declared_before_the_scope_route():
+    paths = [getattr(r, "path", None) for r in kweb2.app.routes]
+    assert paths.index("/dependencies/summary/{id}") < paths.index("/dependencies/{id}")
+    assert paths.index("/dependencies/summary/") < paths.index("/dependencies/{id}")
+
+
+def test_dependencies_page_links_to_the_summary(db):
+    request = Request({"type": "http", "method": "GET", "path": f"/dependencies/{B}",
+                       "headers": [], "query_string": b"", "app": kweb2.app})
+    html = kweb2.dependencies(request, id=B, file_path=None).body.decode()
+    assert f'href="/dependencies/summary/{B}"' in html
+
+
+def test_the_summary_has_a_search_box_that_goes_to_the_search_page(db):
+    html = _html(A)
+    assert f'action="/dependencies/search/{A}"' in html
+    assert 'id="search_results"' not in html

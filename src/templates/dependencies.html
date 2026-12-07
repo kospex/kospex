@@ -44,6 +44,7 @@
                     {% if git_server %}{% include '_breadcrumb.html' %}{% endif %}
                     <h1 class="text-3xl font-bold text-gray-900">Dependencies</h1>
                     {% include '_scope_label.html' %}
+                    <p id="summary_link" class="mb-2 text-sm"><a href="{{ summary_url(scope_id|default(none)) }}" class="text-blue-600 hover:text-blue-800 underline">Summary of packages in use</a></p>
                     {% if show_last_commit %}
                     <p id="last_commit" class="mb-4 text-sm text-gray-700">
                         {% if last_commit %}
