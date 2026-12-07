@@ -63,6 +63,9 @@
                         {% if freshness.stale %}Counts may be out of date: the oldest lookup is more than {{ freshness.max_age_days }} days old.{% endif %}
                     </p>
                     {% endif %}
+                    {% if found %}
+                    <p id="jump_links" class="mt-3 text-sm text-gray-700">Jump to: <a href="#versions_in_use" class="{{ link }}">Versions in use</a> · <a href="#where_used" class="{{ link }}">Where it is used</a></p>
+                    {% endif %}
                 </div>
             </div>
 
@@ -99,7 +102,7 @@
             {% if found %}
             <div class="bg-white border border-gray-200 rounded-lg shadow-sm mb-8">
                 <div class="p-6 overflow-x-auto">
-                    <h2 class="text-2xl font-bold text-gray-900 mb-2">Versions in use</h2>
+                    <h2 id="versions_in_use" class="text-2xl font-bold text-gray-900 mb-2">Versions in use</h2>
                     <p class="mb-4 text-sm text-gray-600">Versions are those declared or locked: for a range, the lowest version it allows, which is not necessarily what is installed.</p>
                     <table id="versions_table" class="min-w-full divide-y divide-gray-200">
                         <thead class="bg-gray-50"><tr>

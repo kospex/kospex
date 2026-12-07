@@ -269,6 +269,21 @@ def test_the_whole_estate_has_no_wider_links(db):
     assert 'id="wider_usage"' not in _html()
 
 
+def test_a_found_package_offers_jumps_to_its_versions_and_where_it_is_used(db):
+    html = _html()
+    jump = _text(html.split('id="jump_links"')[1].split("</p>")[0].split(">", 1)[1])
+    assert jump.startswith("Jump to") and "Versions in use" in jump and "Where it is used" in jump
+    assert 'href="#versions_in_use"' in html and 'id="versions_in_use"' in html
+    assert 'href="#where_used"' in html and 'id="where_used"' in html
+    # The jump sits in the top box, before the versions table
+    assert html.index('id="jump_links"') < html.index('id="versions_table"')
+
+
+def test_a_package_that_is_not_found_has_nothing_to_jump_to(db):
+    assert 'id="jump_links"' not in _html("typing_extensions")
+    assert 'id="jump_links"' not in _html("nope-not-here")
+
+
 def test_the_lookup_line_says_what_was_looked_up_and_gives_the_range(db):
     line = _text(_html().split('id="last_checked"')[1].split("</p>")[0])
     assert "Advisories for this package's uses in this scope were looked up on deps.dev" in line
