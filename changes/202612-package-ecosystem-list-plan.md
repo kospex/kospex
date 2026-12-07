@@ -28,7 +28,7 @@
 - **Sort:** `sort=name|repos|versions|usages` and `order=asc|desc`. Defaults: `repos` descending, ties by name. A header link toggles the order; `name` starts ascending, the others descending.
 - **Filter** is the search rule from PR 3 (part of a name, case-insensitive, PyPI separators ignored) applied inside the ecosystem. It is a filter on this list, not the search page.
 - **Paging:** 100 a page, `page` from 1. A page past the last shows the last. `page=0`, negative or not a number is a 400.
-- **CSV** (`download=true`) is the whole filtered and sorted list, not the page: `ecosystem, package, use, repos, versions, usages`, file `packages_{ecosystem}.csv`.
+- **CSV** (`download=true`) is the whole filtered and sorted list, not the page: `ecosystem, package, use, repos, versions, usages`, file `packages_{ecosystem}.csv`. **Note beside the download link:** the page says the CSV has every package in the current view and filter, not just the page shown, and a test checks the note is there.
 - **Links in:** the ecosystem names in the totals table and a "See all N packages" line under each top 20 go to the list. PR 3's anchors to the top 20 go away.
 
 ## Review Focus
