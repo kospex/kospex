@@ -302,10 +302,10 @@ def test_radar_needs_three_languages(monkeypatch, handler, path, files, shown):
     (0, "Active"), (90, "Active"), (91, "Aging"), (180, "Aging"),
     (181, "Stale"), (365, "Stale"), (366, "Dormant"),
 ])
-def test_currency_bands_follow_last_seen_not_days_active(monkeypatch, last_seen, label):
+def test_usage_bands_follow_last_seen_not_days_active(monkeypatch, last_seen, label):
     row = {"language": "Python", "commits": 1, "files": 1, "repos": 1,
            "last_seen": last_seen, "days_active": 5000}
     fake = type("Q", (), {"author_languages": lambda self, e: [row]})
     monkeypatch.setattr(kweb2, "KospexQuery", lambda: fake())
     techs, _, _ = kweb2._developer_technology(DEV)
-    assert techs[0]["currency"] == label
+    assert techs[0]["usage"] == label
