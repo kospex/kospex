@@ -184,7 +184,7 @@ def test_page_shows_languages_and_file_count(monkeypatch, handler, path):
     table = _technology_table(body)
     assert status == 200
     assert "# Files" in table
-    assert "Currency" in table
+    assert "Usage" in table
     cells = _cells(table)
     assert cells[0] in ("Active", "Aging", "Stale", "Dormant")
     assert cells[1:5] == ["Python", "1", "1", "1"]

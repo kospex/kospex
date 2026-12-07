@@ -8,7 +8,7 @@ No database migration.
 
 ### Added
 
-- **Currency column** on the developer page's Technology View (`/developers/?author_email=`,
+- **Usage column** on the developer page's Technology View (`/developers/?author_email=`,
   `/developer/<base64>`): Active, Aging, Stale or Dormant per technology, from days since
   the developer's last commit in it, with the `/summary/` colours. Searchable in the table.
 
