@@ -170,7 +170,8 @@ def _technology_table(body):
 
 
 def _cells(table):
-    return [cell.strip() for cell in re.findall(r"<td[^>]*>(.*?)</td>", table, re.S)]
+    return [re.sub(r"<[^>]+>", "", cell).strip()
+            for cell in re.findall(r"<td[^>]*>(.*?)</td>", table, re.S)]
 
 
 @pytest.mark.parametrize("handler,path", HANDLERS)
@@ -183,7 +184,10 @@ def test_page_shows_languages_and_file_count(monkeypatch, handler, path):
     table = _technology_table(body)
     assert status == 200
     assert "# Files" in table
-    assert _cells(table)[:4] == ["Python", "1", "1", "1"]
+    assert "Usage" in table
+    cells = _cells(table)
+    assert cells[0] in ("Active", "Aging", "Stale", "Dormant")
+    assert cells[1:5] == ["Python", "1", "1", "1"]
 
 
 @pytest.mark.parametrize("handler,path", HANDLERS)
@@ -292,3 +296,16 @@ def test_radar_needs_three_languages(monkeypatch, handler, path, files, shown):
     body = _author_page(monkeypatch, handler, path, DEV, files)
 
     assert ('id="radarChart"' in body) is shown
+
+
+@pytest.mark.parametrize("last_seen,label", [
+    (0, "Active"), (90, "Active"), (91, "Aging"), (180, "Aging"),
+    (181, "Stale"), (365, "Stale"), (366, "Dormant"),
+])
+def test_currency_bands_follow_last_seen_not_days_active(monkeypatch, last_seen, label):
+    row = {"language": "Python", "commits": 1, "files": 1, "repos": 1,
+           "last_seen": last_seen, "days_active": 5000}
+    fake = type("Q", (), {"author_languages": lambda self, e: [row]})
+    monkeypatch.setattr(kweb2, "KospexQuery", lambda: fake())
+    techs, _, _ = kweb2._developer_technology(DEV)
+    assert techs[0]["currency"] == label

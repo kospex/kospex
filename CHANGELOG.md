@@ -8,6 +8,10 @@ No database migration.
 
 ### Added
 
+- **Usage column** on the developer page's Technology View (`/developers/?author_email=`,
+  `/developer/<base64>`): Active, Aging, Stale or Dormant per technology, from days since
+  the developer's last commit in it, with the `/summary/` colours. Searchable in the table.
+
 - **Package page** (`/dependencies/package/...`) lists every repository and file using
   one package, with the versions in use, how each version is known, and a CSV download.
   Package names on `/dependencies/` link to it. A package not found for an ecosystem
