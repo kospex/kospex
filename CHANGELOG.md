@@ -2,9 +2,24 @@
 
 The format of this changelog is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
-## Unreleased
+## 0.7.0 - 2026-12-10
 
-No database migration.
+No database migration. `pip install -U kospex` is all that is needed, but kweb now
+asks for a login: see Security below.
+
+### Security
+
+- **Breaking: kweb requires a login, and refuses unauthenticated requests.** Enter the
+  passphrase set in `KOSPEX_WEB_PASSPHRASE`, or the one kweb prints when it starts.
+  Scripts that call kweb without credentials stop working: set `KOSPEX_API_TOKEN` and
+  send it as a bearer token (`/api/` only). Only `/login`, `/health` and `/static/` are
+  open. Methods other than `GET`, `HEAD` and `OPTIONS` also need a matching `Origin`
+  header unless they carry a valid token on `/api/`. Sessions last 8 hours and end
+  when kweb restarts. This does not make kweb safe to expose on a network. See
+  [Web UI authentication](https://docs.kospex.io/kweb/authentication).
+
+- **`/clear-cache` is now a `POST`.** It empties kweb's request cache, so a `GET` is
+  refused (CWE-650). As a write it needs a login and a matching `Origin`.
 
 ### Added
 
@@ -36,6 +51,9 @@ No database migration.
   more than 2 days old (the same period as the dependency check warning), with the
   command to refresh it.
 
+- **`kweb2.use_external_auth()`** lets an application that mounts kweb handle
+  authentication itself.
+
 ### Changed
 
 - The login page says "Single User, Localhost Only Mode" under the heading.
@@ -49,14 +67,7 @@ No database migration.
 - `/meta/author-domains` loads in about 0.2s instead of 3.5s on a 1.5M-commit DB: all
   time now reads `developer_stats` rather than every commit. A `?days=` window still
   reads commits.
-- **Breaking: kweb requires a login, and refuses unauthenticated requests.** Enter the
-  passphrase set in `KOSPEX_WEB_PASSPHRASE`, or the one kweb prints when it starts.
-  Scripts that call kweb without credentials stop working: set `KOSPEX_API_TOKEN` and
-  send it as a bearer token (`/api/` only). Only `/login`, `/health` and `/static/` are
-  open. Methods other than `GET`, `HEAD` and `OPTIONS` also need a matching `Origin`
-  header unless they carry a valid token on `/api/`. Sessions last 8 hours and end
-  when kweb restarts. This does not make kweb safe to expose on a network. See
-  [Web UI authentication](https://docs.kospex.io/kweb/authentication).
+
 - **Logging in returns you to the page you asked for.** Opening a link while logged out
   sends you to `/login?next=...` and back to that page afterwards. Only a path on the same
   kweb is accepted (CWE-601, CWE-113); anything else lands on the home page, and a refused
@@ -75,14 +86,6 @@ No database migration.
 - **`/dependencies/` warnings match `/osi/`.** "N files not analysed" has "explain why"
   beside it, and a stale "Last checked" has "show how to fix" with the `krunner osi` and
   `kospex sca -save` commands, for the file when the page is narrowed to one.
-
-- **`/clear-cache` is now a `POST`.** It empties kweb's request cache, so a `GET` is
-  refused (CWE-650). As a write it needs a login and a matching `Origin`.
-
-### Added
-
-- **`kweb2.use_external_auth()`** lets an application that mounts kweb handle
-  authentication itself.
 
 ### Fixed
 
