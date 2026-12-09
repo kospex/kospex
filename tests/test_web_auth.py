@@ -303,6 +303,13 @@ def test_login_page_has_one_password_field(kweb_auth):
     assert 'action="/logout"' not in page
 
 
+def test_login_page_says_it_is_single_user_localhost_only(kweb_auth):
+    page = call(kweb2.app, "GET", "/login")[2].decode()
+    assert "Single User, Localhost Only Mode" in page
+    # Between the heading and the passphrase field
+    assert page.index("Log in</h1>") < page.index('id="login_mode"') < page.index('name="passphrase"')
+
+
 def test_login_accepts_surrounding_whitespace(kweb_auth):
     assert login(f"  {TEST_PASSPHRASE} \n")[0] == 303
 

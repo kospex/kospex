@@ -38,6 +38,7 @@ No database migration.
 
 ### Changed
 
+- The login page says "Single User, Localhost Only Mode" under the heading.
 - **Table rows are shorter** on the developers, repositories, dependencies, package,
   package summary, package list, package search and `/osi/` pages: about 36px a row
   instead of 56px, so more rows fit on a screen. The row height now comes from one
