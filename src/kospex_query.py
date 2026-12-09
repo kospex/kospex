@@ -1642,9 +1642,17 @@ class KospexQuery:
             else:
                 where_clause += " Where committer_when >= ?"
 
+        # All time across every repo needs only the distinct addresses, which
+        # developer_stats already holds (one row per repo and author): ~100k
+        # rows instead of a scan of every commit. A window or one repo needs
+        # commit dates, so those still read commits.
+        table = "commits"
+        if not repo_id and not days:
+            table = KospexSchema.TBL_DEVELOPER_STATS
+
         summary_sql = f"""SELECT substr(author_email, instr(author_email, '@') + 1) as domain,
         COUNT(DISTINCT author_email) 'addresses'
-        FROM commits
+        FROM {table}
         {where_clause}
         GROUP BY domain
         ORDER BY addresses DESC
@@ -1656,6 +1664,34 @@ class KospexQuery:
             results.append(row)
 
         return results
+
+    def domain_authors(self, domain, days=None):
+        """Every author address at one email domain, with commit totals.
+
+        The domain is matched exactly as email_domains() groups it (the text
+        after the first "@"), so a row there always has a matching list here.
+        All time reads developer_stats; a window reads commits.
+        """
+        domain_sql = "substr(author_email, instr(author_email, '@') + 1) = ?"
+        if days:
+            sql = f"""SELECT author_email, COUNT(*) 'commits',
+            COUNT(DISTINCT _repo_id) 'repos',
+            MAX(committer_when) 'last_commit'
+            FROM commits
+            WHERE {domain_sql} AND committer_when >= ?
+            GROUP BY author_email
+            ORDER BY commits DESC"""
+            params = [domain, KospexUtils.days_ago_iso_date(days)]
+        else:
+            sql = f"""SELECT author_email, SUM(total_commits) 'commits',
+            COUNT(DISTINCT _repo_id) 'repos',
+            MAX(last_commit) 'last_commit'
+            FROM {KospexSchema.TBL_DEVELOPER_STATS}
+            WHERE {domain_sql}
+            GROUP BY author_email
+            ORDER BY commits DESC"""
+            params = [domain]
+        return list(self.kospex_db.query(sql, params))
 
     def file_metadata(self, repo_id):
         """Provide a summary of file metadata for repositories."""

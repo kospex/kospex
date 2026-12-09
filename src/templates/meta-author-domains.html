@@ -73,7 +73,8 @@
                                     <td
                                         class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"
                                     >
-                                        {{ domain['domain'] }}
+                                        <a href="/meta/author-domains/{{ domain['domain'] | urlencode }}{% if days %}?days={{ days }}{% endif %}"
+                                           class="text-blue-600 hover:text-blue-800 underline">{{ domain['domain'] }}</a>
                                     </td>
                                     <td
                                         class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right"
