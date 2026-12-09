@@ -8,6 +8,9 @@ No database migration.
 
 ### Added
 
+- **Author domain page** (`/meta/author-domains/<domain>`): every author address at an
+  email domain with commits, repos and last commit, each linking to the developer page.
+  Domains on `/meta/author-domains` link to it, keeping `?days=`.
 - **Usage column** on the developer page's Technology View (`/developers/?author_email=`,
   `/developer/<base64>`): Active, Aging, Stale or Dormant per technology, from days since
   the developer's last commit in it, with the `/summary/` colours. Searchable in the table.
@@ -32,6 +35,9 @@ No database migration.
 
 ### Changed
 
+- `/meta/author-domains` loads in about 0.2s instead of 3.5s on a 1.5M-commit DB: all
+  time now reads `developer_stats` rather than every commit. A `?days=` window still
+  reads commits.
 - **Breaking: kweb requires a login, and refuses unauthenticated requests.** Enter the
   passphrase set in `KOSPEX_WEB_PASSPHRASE`, or the one kweb prints when it starts.
   Scripts that call kweb without credentials stop working: set `KOSPEX_API_TOKEN` and

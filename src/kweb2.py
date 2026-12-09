@@ -1958,6 +1958,31 @@ def author_domains(request: Request):
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
+@app.get("/meta/author-domains/{domain}", response_class=HTMLResponse)
+def author_domain_authors(request: Request, domain: str):
+    """Every author address at one email domain"""
+    try:
+        logger.info("Author domain page requested: %s", domain)
+        days = request.query_params.get("days")
+        if days is not None:
+            if not days.isascii() or not days.isdigit() or int(days) < 1:
+                raise HTTPException(
+                    status_code=400,
+                    detail="days must be a whole number of days, 1 or more.")
+            days = int(days)
+
+        authors = KospexQuery().domain_authors(domain, days=days)
+        return templates.TemplateResponse(
+            request, "meta-author-domain.html",
+            {"days": days, "domain": domain, "authors": authors},
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error in author_domain_authors endpoint: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+
 @app.get("/tech-change/", response_class=HTMLResponse)
 def tech_change(request: Request):
     """Technology change radar visualization"""
