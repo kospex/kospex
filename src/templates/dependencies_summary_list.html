@@ -8,9 +8,10 @@
     </head>
     <body class="bg-white">
         {% include '_header.html' %}
+        {% from '_table_cells.html' import cell, cell_wrap %}
 
         {% set th = 'px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider' %}
-        {% set td = 'px-6 py-4 whitespace-nowrap text-sm text-gray-900' %}
+        {% set td = cell ~ ' text-gray-900' %}
         {% set link = 'text-blue-600 hover:text-blue-800 underline' %}
         {% set default_order = 'asc' if sort == 'name' else 'desc' %}
         {# One address for every link on the page: options not given are kept, and a new view starts at page 1 #}
@@ -86,7 +87,7 @@
                             <tbody class="bg-white divide-y divide-gray-200">
                                 {% for p in paged.rows %}
                                 <tr>
-                                    <td class="px-6 py-4 text-sm text-gray-900" style="overflow-wrap: anywhere"><a href="{{ package_url(id, ecosystem, p.name) }}" class="{{ link }}">{{ p.name }}</a></td>
+                                    <td class="{{ cell_wrap }} text-gray-900" style="overflow-wrap: anywhere"><a href="{{ package_url(id, ecosystem, p.name) }}" class="{{ link }}">{{ p.name }}</a></td>
                                     <td class="{{ td }}">{{ p.use }}</td>
                                     <td class="{{ td }}">{{ '{:,}'.format(p.repos) }}</td>
                                     <td class="{{ td }}">{{ '{:,}'.format(p.versions) }}</td>

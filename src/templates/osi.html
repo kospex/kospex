@@ -28,6 +28,7 @@
     </head>
     <body class="bg-white">
         {% include '_header.html' %}
+        {% from '_table_cells.html' import cell, cell_wrap %}
 
         <!-- Main content area -->
         <div class="container mx-auto px-4 mt-12">
@@ -89,22 +90,22 @@
                             <tbody class="bg-white divide-y divide-gray-200">
                                 <tr class="hover:bg-gray-50">
                                     <td
-                                        class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-center"
+                                        class="{{ cell }} text-gray-900 text-center"
                                     >
                                         {{ status.get('Active') }}
                                     </td>
                                     <td
-                                        class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-center"
+                                        class="{{ cell }} text-gray-900 text-center"
                                     >
                                         {{ status.get('Aging') }}
                                     </td>
                                     <td
-                                        class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-center"
+                                        class="{{ cell }} text-gray-900 text-center"
                                     >
                                         {{ status.get('Stale') }}
                                     </td>
                                     <td
-                                        class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-center"
+                                        class="{{ cell }} text-gray-900 text-center"
                                     >
                                         {{ status.get('Unmaintained') }}
                                     </td>
@@ -262,7 +263,7 @@ kospex sca -save &lt;path to dependency file&gt;    # sync a single file</pre>
                             <tbody class="bg-white divide-y divide-gray-200">
                                 {% for row in file_types %}
                                 <tr class="hover:bg-gray-50 align-top">
-                                    <td class="px-6 py-4 text-sm text-gray-900" data-order="{{ row.label }}">
+                                    <td class="{{ cell_wrap }} text-gray-900" data-order="{{ row.label }}">
                                         {# Native <details>: no script, and DataTables search also matches a name inside it #}
                                         <details>
                                             <summary class="cursor-pointer">{{ row.label }}</summary>
@@ -273,10 +274,10 @@ kospex sca -save &lt;path to dependency file&gt;    # sync a single file</pre>
                                             </ul>
                                         </details>
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ row.ecosystem or "-" }}</td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">{{ row.files }}</td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">{{ row.repos }}</td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ row.parsed }}</td>
+                                    <td class="{{ cell }} text-gray-900">{{ row.ecosystem or "-" }}</td>
+                                    <td class="{{ cell }} text-gray-900 text-right">{{ row.files }}</td>
+                                    <td class="{{ cell }} text-gray-900 text-right">{{ row.repos }}</td>
+                                    <td class="{{ cell }} text-gray-900">{{ row.parsed }}</td>
                                 </tr>
                                 {% endfor %}
                             </tbody>
@@ -386,7 +387,7 @@ kospex sca -save &lt;path to dependency file&gt;    # sync a single file</pre>
                                 {% for row in data %}
                                 <tr class="hover:bg-gray-50">
                                     <td
-                                        class="px-6 py-4 whitespace-nowrap text-sm"
+                                        class="{{ cell }}"
                                     >
                                         <a
                                             href="/dependencies/{{ row['_repo_id'] }}"
@@ -395,7 +396,7 @@ kospex sca -save &lt;path to dependency file&gt;    # sync a single file</pre>
                                         >
                                     </td>
                                     <td
-                                        class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"
+                                        class="{{ cell }} text-gray-900"
                                     >
                                         {% if row.get('extracted') %}
                                         <a
@@ -408,22 +409,22 @@ kospex sca -save &lt;path to dependency file&gt;    # sync a single file</pre>
                                         {% endif %}
                                     </td>
                                     <td
-                                        class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"
+                                        class="{{ cell }} text-gray-900"
                                     >
                                         {{ row['committer_when'] }}
                                     </td>
                                     <td
-                                        class="px-6 py-4 whitespace-nowrap text-sm text-gray-900"
+                                        class="{{ cell }} text-gray-900"
                                     >
                                         {{ row.get('status',"-") }}
                                     </td>
                                     <td
-                                        class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right"
+                                        class="{{ cell }} text-gray-900 text-right"
                                     >
                                         {{ row.get('days_ago',"-") }}
                                     </td>
                                     <td
-                                        class="px-6 py-4 whitespace-nowrap text-sm text-center"
+                                        class="{{ cell }} text-center"
                                     >
                                         {% if row.get('extracted') %}
                                         <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">Yes</span>

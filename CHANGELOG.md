@@ -38,6 +38,10 @@ No database migration.
 
 ### Changed
 
+- **Table rows are shorter** on the developers, repositories, dependencies, package,
+  package summary, package list, package search and `/osi/` pages: about 36px a row
+  instead of 56px, so more rows fit on a screen. The row height now comes from one
+  shared definition (`src/templates/_table_cells.html`). Other pages are unchanged.
 - `/meta/author-domains` loads in about 0.2s instead of 3.5s on a 1.5M-commit DB: all
   time now reads `developer_stats` rather than every commit. A `?days=` window still
   reads commits.
