@@ -10,6 +10,7 @@
     <body class="bg-white">
         {% from '_bot_badge.html' import bot_badge %}
         {% include '_header.html' %}
+        {% from '_table_cells.html' import cell, cell_wrap %}
 
         <!-- Main content area -->
         <div class="container mx-auto px-4 mt-12">
@@ -71,8 +72,8 @@
                             <tbody class="bg-white divide-y divide-gray-200">
                                 {% for b in busiest %}
                                 <tr class="hover:bg-gray-50">
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm"><a href="{{ b.url }}" class="text-blue-600 hover:text-blue-800 underline">{{ b.name }}</a></td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">{{ "{:,}".format(b.active) }}</td>
+                                    <td class="{{ cell }}"><a href="{{ b.url }}" class="text-blue-600 hover:text-blue-800 underline">{{ b.name }}</a></td>
+                                    <td class="{{ cell }} text-gray-900 text-right">{{ "{:,}".format(b.active) }}</td>
                                 </tr>
                                 {% endfor %}
                             </tbody>
@@ -134,7 +135,7 @@
                             <tbody class="bg-white divide-y divide-gray-200">
                                 {% for dev in people %}
                                 <tr class="hover:bg-gray-50">
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                    <td class="{{ cell }}">
                                         {% if not dev['email'] %}
                                         <span class="text-gray-500">(no email)</span>
                                         {% elif view == 'committers' %}
@@ -144,14 +145,14 @@
                                         {% endif %}
                                         {{ bot_badge(dev['is_bot'], dev['bot_type']) }}
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-right">
+                                    <td class="{{ cell }} text-right">
                                         {% if dev['email'] %}
                                         <a href="/commits/?{{ 'committer_email' if view == 'committers' else 'author_email' }}={{ dev['email'] | urlencode }}{{ row_scope }}" class="text-blue-600 hover:text-blue-800 underline">{{ dev['commits'] }}</a>
                                         {% else %}{{ dev['commits'] }}{% endif %}
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">{{ dev['repos'] }}</td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">{{ dev['last_seen'] }}</td>
-                                    {% if q %}<td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ status_names.get(dev['status'], dev['status']|capitalize) }}</td>{% endif %}
+                                    <td class="{{ cell }} text-gray-900 text-right">{{ dev['repos'] }}</td>
+                                    <td class="{{ cell }} text-gray-900 text-right">{{ dev['last_seen'] }}</td>
+                                    {% if q %}<td class="{{ cell }} text-gray-900">{{ status_names.get(dev['status'], dev['status']|capitalize) }}</td>{% endif %}
                                 </tr>
                                 {% endfor %}
                             </tbody>

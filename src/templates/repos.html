@@ -28,6 +28,7 @@
     </head>
     <body class="bg-white">
         {% include '_header.html' %}
+        {% from '_table_cells.html' import cell, cell_wrap %}
 
         <!-- Main content area -->
         <div class="container mx-auto px-4 mt-12">
@@ -105,24 +106,24 @@
                             <tbody class="bg-white divide-y divide-gray-200">
                                 {% for row in data %}
                                 <tr class="hover:bg-gray-50">
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                    <td class="{{ cell }}">
                                         <a href="/repo/{{ row['_repo_id'] }}" class="text-blue-600 hover:text-blue-800 underline">{{ row['name'] }}</a>
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">{{ row['authors'] }}</td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">{{ row['committers'] }}</td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">{{ row['commits'] }}</td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">{{ row['days_ago'] }}</td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-right">
+                                    <td class="{{ cell }} text-gray-900 text-right">{{ row['authors'] }}</td>
+                                    <td class="{{ cell }} text-gray-900 text-right">{{ row['committers'] }}</td>
+                                    <td class="{{ cell }} text-gray-900 text-right">{{ row['commits'] }}</td>
+                                    <td class="{{ cell }} text-gray-900 text-right">{{ row['days_ago'] }}</td>
+                                    <td class="{{ cell }} text-right">
                                         <a href="/developers/active/{{ row['_repo_id'] }}" class="text-blue-600 hover:text-blue-800 underline">{{ row['active_devs'] }}</a>
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-right" data-order="{{ row['present'] if row['presence'] != 'No authors' and row['present'] is number else -1 }}">
+                                    <td class="{{ cell }} text-right" data-order="{{ row['present'] if row['presence'] != 'No authors' and row['present'] is number else -1 }}">
                                         {% if row['present'] %}
                                         <a href="/developers/present/{{ row['_repo_id'] }}" class="text-blue-600 hover:text-blue-800 underline">{{ row['present'] }}</a>
                                         {% elif row['presence'] %}
                                         <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-800">{{ row['presence'] }}</span>
                                         {% endif %}
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">{{ row['years_active'] }}</td>
+                                    <td class="{{ cell }} text-gray-900 text-right">{{ row['years_active'] }}</td>
                                 </tr>
                                 {% endfor %}
                             </tbody>

@@ -1,0 +1,13 @@
+{#-
+  Body cells for kweb's data tables, so a row's height is set in one place.
+
+      {% from '_table_cells.html' import cell, cell_wrap %}
+      <td class="{{ cell }} text-gray-900 text-right">
+
+  `cell` stays on one line; `cell_wrap` lets long text wrap. A page adds its own
+  colour, alignment and font to the end. Header cells (`<th>`) are not here yet.
+  The literal class names must stay in this file: Tailwind finds them by scanning
+  src/templates, so they are not built from parts.
+-#}
+{% set cell = 'px-6 py-2 whitespace-nowrap text-sm' %}
+{% set cell_wrap = 'px-6 py-2 text-sm' %}
