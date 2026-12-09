@@ -38,6 +38,7 @@ No database migration.
 
 ### Changed
 
+- The login page says "Single User, Localhost Only Mode" under the heading.
 - `/meta/author-domains` loads in about 0.2s instead of 3.5s on a 1.5M-commit DB: all
   time now reads `developer_stats` rather than every commit. A `?days=` window still
   reads commits.
