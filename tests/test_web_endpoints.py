@@ -80,7 +80,8 @@ class TestWebEndpoints:
         response = requests.get(f"{BASE_URL}/summary/", timeout=TIMEOUT, allow_redirects=False)
 
         assert response.status_code == 303, f"/summary/ returned {response.status_code}"
-        assert response.headers["location"] == "/login"
+        # The login page is sent the page that was asked for, so it can return there.
+        assert response.headers["location"] == "/login?next=%2Fsummary%2F"
 
     # HTML Endpoints - Main Pages
     @pytest.mark.web
