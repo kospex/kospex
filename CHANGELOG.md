@@ -42,6 +42,9 @@ No database migration.
   package summary, package list, package search and `/osi/` pages: about 36px a row
   instead of 56px, so more rows fit on a screen. The row height now comes from one
   shared definition (`src/templates/_table_cells.html`). Other pages are unchanged.
+- `/osi/`: the ecosystem in the Dependency File Summary links to that ecosystem's package
+  list (`/dependencies/summary/?ecosystem=maven`), for the same repository, organisation or
+  server.
 - `/meta/author-domains` loads in about 0.2s instead of 3.5s on a 1.5M-commit DB: all
   time now reads `developer_stats` rather than every commit. A `?days=` window still
   reads commits.

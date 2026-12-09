@@ -274,7 +274,7 @@ kospex sca -save &lt;path to dependency file&gt;    # sync a single file</pre>
                                             </ul>
                                         </details>
                                     </td>
-                                    <td class="{{ cell }} text-gray-900">{{ row.ecosystem or "-" }}</td>
+                                    <td class="{{ cell }} text-gray-900">{% if row.ecosystem %}<a href="{{ summary_url(id, ecosystem=row.ecosystem) }}" class="text-blue-600 hover:text-blue-800 underline" title="Every {{ row.ecosystem }} package in this scope">{{ row.ecosystem }}</a>{% else %}-{% endif %}</td>
                                     <td class="{{ cell }} text-gray-900 text-right">{{ row.files }}</td>
                                     <td class="{{ cell }} text-gray-900 text-right">{{ row.repos }}</td>
                                     <td class="{{ cell }} text-gray-900">{{ row.parsed }}</td>
