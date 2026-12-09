@@ -50,7 +50,7 @@
                         <tbody class="bg-white divide-y divide-gray-200">
                             {% for t in totals %}
                             <tr>
-                                <td class="{{ td }}"><a href="#top_{{ t.ecosystem | urlencode }}" class="{{ link }}">{{ t.ecosystem }}</a></td>
+                                <td class="{{ td }}"><a href="{{ summary_url(id, ecosystem=t.ecosystem) }}" class="{{ link }}">{{ t.ecosystem }}</a></td>
                                 <td class="{{ td }}">{{ '{:,}'.format(t.packages) }}</td>
                                 <td class="{{ td }}">{{ '{:,}'.format(t.versions) }}</td>
                                 <td class="{{ td }}">{{ '{:,}'.format(t.repos) }}</td>
@@ -115,6 +115,8 @@
                             </tbody>
                         </table>
                     </div>
+                    {% set listed = t.packages if transitive else t.direct %}
+                    <p class="mt-2 text-sm"><a id="see_all_{{ t.ecosystem }}" href="{{ summary_url(id, ecosystem=t.ecosystem, transitive='1' if transitive else '') }}" class="{{ link }}">See all {{ '{:,}'.format(listed) }} {{ t.ecosystem }} package{{ 's' if listed != 1 }}{% if not transitive %} declared directly{% endif %}</a></p>
                     {% endfor %}
                 </div>
             </div>

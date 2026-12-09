@@ -114,6 +114,8 @@ class TestWebEndpoints:
             "/dependencies/package/?ecosystem=npm&name=express",
             "/dependencies/summary/",
             "/dependencies/search/?q=react",
+            "/dependencies/summary/?ecosystem=npm",
+            "/dependencies/summary/?ecosystem=npm&q=react&sort=name",
             # "/package-check/",  # disabled pending a refactor
             "/files/repo/",
             "/supply-chain/",
@@ -158,6 +160,7 @@ class TestWebEndpoints:
             ("/dependencies/package/{}?ecosystem=npm&name=express", TEST_REPO_ID),
             ("/dependencies/summary/{}", TEST_REPO_ID),
             ("/dependencies/search/{}?q=react", TEST_REPO_ID),
+            ("/dependencies/summary/{}?ecosystem=npm", TEST_REPO_ID),
             ("/hotspots/{}", TEST_REPO_ID),
             ("/files/repo/{}", TEST_REPO_ID),
         ],

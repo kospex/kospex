@@ -150,3 +150,90 @@ def test_search_with_no_match_or_no_text_is_empty():
     rows = [_r()]
     assert _search(rows, "zzz") == ([], 0)
     assert _search(rows, "   ") == ([], 0)
+
+
+def _list(rows, ecosystem="npm", **kw):
+    return ps.package_list(ps.package_records(rows), ecosystem, **kw)
+
+
+def _estate():
+    """direct a (2 repos, 2 versions), direct b, only-transitive c, not-stated d."""
+    return [_r(package_name="a"),
+            _r(package_name="a", package_version="2.0.0", resolved_version="2.0.0",
+               _repo_id="s~o~b"),
+            _lock(package_name="a", _repo_id="s~o~c"),
+            _r(package_name="b"),
+            _lock(package_name="c"),
+            _r(package_name="d", file_path="yarn.lock", package_use="transitive")]
+
+
+def test_list_counts_match_the_totals_table():
+    rows = _estate()
+    totals = _totals(rows)["npm"]
+    assert len(_list(rows)) == totals["direct"]
+    assert len(_list(rows, include_transitive=True)) == totals["packages"]
+
+
+def test_list_use_is_direct_only_transitive_or_not_stated():
+    use = {p["name"]: p["use"] for p in _list(_estate(), include_transitive=True)}
+    assert use == {"a": "direct", "b": "direct", "c": "only transitive", "d": "not stated"}
+
+
+def test_list_views_count_direct_rows_unless_transitive_is_included():
+    direct = {p["name"]: p for p in _list(_estate())}
+    assert (direct["a"]["repos"], direct["a"]["versions"], direct["a"]["usages"]) == (2, 2, 2)
+    every = {p["name"]: p for p in _list(_estate(), include_transitive=True)}
+    assert (every["a"]["repos"], every["a"]["usages"]) == (3, 3)
+    assert "c" not in direct and "d" not in direct
+
+
+def test_list_filters_by_part_of_a_name_inside_the_ecosystem():
+    rows = [_r(package_type="pypi", package_name="Typing-Extensions", file_path="requirements.txt"),
+            _r(package_name="typing-helper"), _r(package_name="other")]
+    assert [p["name"] for p in _list(rows, "pypi", text="typing_ext")] == ["Typing-Extensions"]
+    assert [p["name"] for p in _list(rows, "npm", text="TYPING")] == ["typing-helper"]
+    assert _list(rows, "npm", text="zzz") == []
+
+
+def test_list_sorts_by_each_column_in_either_order_with_ties_by_name():
+    rows = [_r(package_name="wide", _repo_id="s~o~a"), _r(package_name="wide", _repo_id="s~o~b"),
+            _r(package_name="beta"), _r(package_name="alpha")]
+    names = lambda **kw: [p["name"] for p in _list(rows, **kw)]
+    assert names(sort="repos") == ["wide", "alpha", "beta"]
+    assert names(sort="repos", order="asc") == ["alpha", "beta", "wide"]
+    assert names(sort="name") == ["alpha", "beta", "wide"]
+    assert names(sort="name", order="desc") == ["wide", "beta", "alpha"]
+    assert names(sort="usages") == ["wide", "alpha", "beta"]
+    assert names(sort="versions", order="desc") == ["alpha", "beta", "wide"]
+
+
+def test_list_defaults_to_repos_descending_and_name_ascending():
+    rows = [_r(package_name="b"), _r(package_name="a"), _r(package_name="a", _repo_id="s~o~b")]
+    assert [p["name"] for p in _list(rows)] == ["a", "b"]
+    assert [p["name"] for p in _list(rows, sort="name")] == ["a", "b"]
+
+
+def test_list_refuses_an_unknown_sort():
+    import pytest
+    with pytest.raises(ValueError):
+        _list([_r()], sort="nope")
+
+
+def test_top_packages_is_the_head_of_the_list():
+    rows = _estate()
+    head = [{k: v for k, v in p.items() if k != "use"} for p in _list(rows)][:1]
+    assert _top(rows, limit=1) == head
+
+
+def test_page_of_slices_and_clamps():
+    rows = list(range(250))
+    page = ps.page_of(rows, 3)
+    assert (page["pages"], page["total"], page["first"], page["last"]) == (3, 250, 201, 250)
+    assert len(page["rows"]) == 50
+    assert ps.page_of(rows, 9)["page"] == 3 and ps.page_of(rows, 0)["page"] == 1
+    assert len(ps.page_of(rows, 1)["rows"]) == ps.PAGE_SIZE == 100
+
+
+def test_page_of_an_empty_list_has_one_empty_page():
+    page = ps.page_of([], 1)
+    assert (page["pages"], page["first"], page["last"], page["rows"]) == (1, 0, 0, [])

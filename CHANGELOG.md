@@ -22,6 +22,9 @@ No database migration.
   organisation or repository consumes per ecosystem (direct, only transitive, and not
   stated) and the 20 most used in each by repositories or versions. `/dependencies/` links
   to it.
+- **Package list** (`/dependencies/summary/...?ecosystem=npm`) lists every package of one
+  ecosystem, 100 to a page, sortable, filterable by name, with a CSV of the whole filtered
+  list. Each ecosystem in the summary links to it.
 - **Package search** (`/dependencies/search/...?q=`) finds packages by part of a name across
   ecosystems, within a scope, each linking to its package page.
 - The dependencies page for one file shows the date of its last commit, with the author

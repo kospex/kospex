@@ -253,21 +253,75 @@ def ecosystem_totals(records):
     return sorted(totals.values(), key=lambda t: (-t["packages"], t["ecosystem"] or ""))
 
 
-def top_packages(records, ecosystem, by="repos", include_transitive=False, limit=20):
-    """The packages of one ecosystem used most, by repositories or by versions.
-    Counts the rows that declare a package unless `include_transitive`; a package
-    with no such row is left out. Ties are by name."""
-    ranked = []
-    for record in records["packages"].values():
-        if record["ecosystem"] != ecosystem:
+PAGE_SIZE = 100
+LIST_SORTS = ("name", "repos", "versions", "usages")
+
+
+def name_matches(needle, ecosystem, key):
+    """Whether a package's normalised name contains `needle` (stripped, lower case).
+    A PyPI name matches however its separators are written."""
+    haystack = key.lower()
+    return needle in haystack or (
+        ecosystem == "pypi" and normalise_name("pypi", needle) in haystack)
+
+
+def _use_of(record):
+    if record["has_direct"]:
+        return "direct"
+    if record["has_transitive"] and not record["has_not_stated"]:
+        return "only transitive"
+    return "not stated"
+
+
+def package_list(records, ecosystem, include_transitive=False, text=None,
+                 sort="repos", order=None):
+    """The packages of one ecosystem, optionally those whose name contains `text`.
+
+    Counts the rows that declare a package unless `include_transitive`, and leaves
+    out a package with no such row. `use` describes the package's rows in scope
+    either way. `order` is "asc" or "desc"; unset, names run ascending and the
+    counts descending. Ties are by name ascending.
+    """
+    if sort not in LIST_SORTS:
+        raise ValueError(f"sort must be one of {', '.join(LIST_SORTS)}")
+    needle = (text or "").strip().lower()
+    rows = []
+    for (record_ecosystem, key), record in records["packages"].items():
+        if record_ecosystem != ecosystem or (needle and not name_matches(needle, ecosystem, key)):
             continue
         view = record if include_transitive else record["direct"]
         if not view["usages"]:
             continue
-        ranked.append({"name": record["name"], "repos": len(view["repos"]),
-                       "versions": len(view["versions"]), "usages": view["usages"]})
-    ranked.sort(key=lambda p: (-p[by], p["name"]))
-    return ranked[:limit]
+        rows.append({"name": record["name"], "use": _use_of(record),
+                     "repos": len(view["repos"]), "versions": len(view["versions"]),
+                     "usages": view["usages"]})
+    descending = (order == "desc") if order else sort != "name"
+    rows.sort(key=lambda p: (p["name"].lower(), p["name"]))
+    if sort != "name":
+        rows.sort(key=lambda p: p[sort], reverse=descending)   # a stable sort keeps the name order
+    elif descending:
+        rows.reverse()
+    return rows
+
+
+def top_packages(records, ecosystem, by="repos", include_transitive=False, limit=20):
+    """The packages of one ecosystem used most, by repositories or by versions.
+    Counts the rows that declare a package unless `include_transitive`; a package
+    with no such row is left out. Ties are by name."""
+    return [{key: value for key, value in package.items() if key != "use"}
+            for package in package_list(records, ecosystem, include_transitive, sort=by)[:limit]]
+
+
+def page_of(rows, page, size=PAGE_SIZE):
+    """One page of a list, with where it sits. `page` counts from 1 and is clamped
+    to the pages there are; an empty list has one empty page."""
+    total = len(rows)
+    pages = max(1, -(-total // size))
+    page = min(max(page, 1), pages)
+    start = (page - 1) * size
+    shown = rows[start:start + size]
+    return {"rows": shown, "page": page, "pages": pages, "total": total,
+            "first": start + 1 if shown else 0, "last": start + len(shown)}
 
 
 def search_packages(records, text, limit=100):
@@ -276,11 +330,9 @@ def search_packages(records, text, limit=100):
     needle = (text or "").strip().lower()
     if not needle:
         return [], 0
-    pypi_needle = normalise_name("pypi", needle)
     found = []
     for (ecosystem, key), record in records["packages"].items():
-        haystack = key.lower()
-        if needle in haystack or (ecosystem == "pypi" and pypi_needle in haystack):
+        if name_matches(needle, ecosystem, key):
             found.append({"ecosystem": ecosystem, "name": record["name"],
                           "repos": len(record["repos"]), "versions": len(record["versions"])})
     found.sort(key=lambda p: (-p["repos"], p["ecosystem"] or "", p["name"]))

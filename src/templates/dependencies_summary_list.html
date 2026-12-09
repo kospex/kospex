@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Package list - Kospex Web</title>
+        <link rel="stylesheet" href="/static/css/tailwind.css">
+    </head>
+    <body class="bg-white">
+        {% include '_header.html' %}
+
+        {% set th = 'px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider' %}
+        {% set td = 'px-6 py-4 whitespace-nowrap text-sm text-gray-900' %}
+        {% set link = 'text-blue-600 hover:text-blue-800 underline' %}
+        {% set default_order = 'asc' if sort == 'name' else 'desc' %}
+        {# One address for every link on the page: options not given are kept, and a new view starts at page 1 #}
+        {%- macro list_url(sort=sort, order='', transitive_on=transitive, text=q, page_number='', download='') -%}
+            {{ summary_url(id, ecosystem=ecosystem, q=text, sort=sort, order=order, transitive='1' if transitive_on else '', page=page_number if page_number and page_number > 1 else '', download=download) }}
+        {%- endmacro -%}
+        {% macro heading(column, label) %}
+            <th class="{{ th }}"><a id="sort_{{ column }}" href="{{ list_url(sort=column, order=('asc' if order == 'desc' else 'desc') if sort == column else '') | trim }}" class="{{ link }}">{{ label }}{% if sort == column %} {{ '▲' if order == 'asc' else '▼' }}{% endif %}</a></th>
+        {% endmacro %}
+
+        <div class="container mx-auto px-4 mt-12">
+            <div class="bg-white border border-gray-200 rounded-lg shadow-sm mb-8">
+                <div class="p-6">
+                    {% if git_server %}{% include '_breadcrumb.html' %}{% endif %}
+                    <h1 class="text-3xl font-bold text-gray-900 break-all">{{ ecosystem }} packages</h1>
+                    {% include '_scope_label.html' %}
+                    {% if totals %}
+                    <p class="mt-2 text-lg text-gray-900">
+                        {% if transitive %}All {{ '{:,}'.format(totals.packages) }} packages, including transitive.
+                        {% else %}{{ '{:,}'.format(totals.direct) }} of {{ '{:,}'.format(totals.packages) }} packages are declared directly.{% endif %}
+                        {% if q %}{{ '{:,}'.format(paged.total) }} match <span class="font-mono break-all">{{ q }}</span>.{% endif %}
+                    </p>
+                    <p class="mt-1 text-sm text-gray-700">
+                        {% if transitive %}<a id="toggle_transitive" href="{{ list_url(transitive_on=false) | trim }}" class="{{ link }}">Direct only</a>
+                        {% else %}<a id="toggle_transitive" href="{{ list_url(transitive_on=true) | trim }}" class="{{ link }}">Include transitive</a>{% endif %}
+                        · <a href="{{ summary_url(id, transitive='1' if transitive else '') }}" class="{{ link }}">Summary of packages in use</a>
+                    </p>
+                    {% endif %}
+                    {% if unread %}
+                    <div id="unread_files" class="mt-4 p-3 bg-orange-50 border border-orange-200 rounded text-sm text-gray-700">
+                        <p class="font-medium text-orange-800">Some dependency files here couldn't be read, so this list may be incomplete.</p>
+                        <p class="mt-1">
+                            {{ '{:,}'.format(unread.unreadable) }} could not be read ·
+                            {{ '{:,}'.format(unread.never_examined) }} never examined ·
+                            {{ '{:,}'.format(unread.no_parser) }} with no parser.
+                            See <a href="{{ osi_url }}" class="{{ link }}">Open source inventory</a>.
+                        </p>
+                    </div>
+                    {% endif %}
+                    <p class="mt-3 text-sm text-gray-600">Only each repository's current branch is covered. Versions are those declared, which for a range is the lowest it allows, not necessarily what is installed.</p>
+                    <p class="mt-1 text-sm text-gray-600">Direct means declared in a manifest, not necessarily chosen. Counts are over {{ 'every row' if transitive else 'the rows that declare the package' }}.</p>
+                </div>
+            </div>
+
+            {% if not totals %}
+            <p id="no_packages" class="text-gray-900">No {{ ecosystem }} packages were found in this scope.</p>
+            {% else %}
+            <div class="bg-white border border-gray-200 rounded-lg shadow-sm mb-8">
+                <div class="p-6">
+                    <form method="get" action="{{ summary_url(id) }}" class="mb-2">
+                        <input type="hidden" name="ecosystem" value="{{ ecosystem }}" />
+                        <input type="hidden" name="sort" value="{{ sort }}" />
+                        {% if order != default_order %}<input type="hidden" name="order" value="{{ order }}" />{% endif %}
+                        {% if transitive %}<input type="hidden" name="transitive" value="1" />{% endif %}
+                        <input type="text" name="q" value="{{ q }}" placeholder="Filter by part of a name" class="border border-gray-300 rounded px-3 py-2 text-sm" />
+                        <button type="submit" class="px-3 py-2 text-sm bg-gray-100 border border-gray-300 rounded">Filter</button>
+                        {% if q %}<a id="clear_filter" href="{{ list_url(text='') | trim }}" class="ml-2 text-sm {{ link }}">Clear filter</a>{% endif %}
+                    </form>
+                    <p class="mb-4 text-sm text-gray-700"><a id="download_csv" href="{{ list_url(order=order if order != default_order else '', download='true') | trim }}" class="{{ link }}">Download CSV</a></p>
+                    <p id="csv_note" class="mb-4 text-xs text-gray-600"><span class="font-semibold">Note:</span> the CSV has every package in the current view and filter, not just the page shown.</p>
+
+                    {% if paged.rows %}
+                    <div class="overflow-x-auto">
+                        <table id="package_list" class="min-w-full divide-y divide-gray-200" style="table-layout: fixed; width: 100%">
+                            <col style="width: 40%"><col style="width: 20%"><col style="width: 13%"><col style="width: 13%"><col style="width: 14%">
+                            <thead class="bg-gray-50"><tr>
+                                {{ heading('name', 'Package') }}
+                                <th class="{{ th }}">Use</th>
+                                {{ heading('repos', 'Repos') }}
+                                {{ heading('versions', 'Versions') }}
+                                {{ heading('usages', 'Usages') }}
+                            </tr></thead>
+                            <tbody class="bg-white divide-y divide-gray-200">
+                                {% for p in paged.rows %}
+                                <tr>
+                                    <td class="px-6 py-4 text-sm text-gray-900" style="overflow-wrap: anywhere"><a href="{{ package_url(id, ecosystem, p.name) }}" class="{{ link }}">{{ p.name }}</a></td>
+                                    <td class="{{ td }}">{{ p.use }}</td>
+                                    <td class="{{ td }}">{{ '{:,}'.format(p.repos) }}</td>
+                                    <td class="{{ td }}">{{ '{:,}'.format(p.versions) }}</td>
+                                    <td class="{{ td }}">{{ '{:,}'.format(p.usages) }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="mt-4 text-sm text-gray-700">
+                        Showing {{ '{:,}'.format(paged.first) }} to {{ '{:,}'.format(paged.last) }} of {{ '{:,}'.format(paged.total) }}
+                        {% if paged.page > 1 %}· <a id="previous_page" href="{{ list_url(order=order if order != default_order else '', page_number=paged.page - 1) | trim }}" class="{{ link }}">Previous</a>{% endif %}
+                        {% if paged.page < paged.pages %}· <a id="next_page" href="{{ list_url(order=order if order != default_order else '', page_number=paged.page + 1) | trim }}" class="{{ link }}">Next</a>{% endif %}
+                    </p>
+                    {% else %}
+                    <p id="no_matches" class="text-gray-900">No {{ ecosystem }} packages match <span class="font-mono break-all">{{ q }}</span> in this view.</p>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        {% include '_footer_scripts.html' %}
+    </body>
+</html>
