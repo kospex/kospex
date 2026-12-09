@@ -8,9 +8,10 @@
     </head>
     <body class="bg-white">
         {% include '_header.html' %}
+        {% from '_table_cells.html' import cell, cell_wrap %}
 
         {% set th = 'px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider' %}
-        {% set td = 'px-6 py-4 whitespace-nowrap text-sm text-gray-900' %}
+        {% set td = cell ~ ' text-gray-900' %}
         {% set link = 'text-blue-600 hover:text-blue-800 underline' %}
         {% macro plural(n, word) %}{{ '{:,}'.format(n) }} {{ word }}{{ 's' if n != 1 }}{% endmacro %}
         {% macro option(label, element_id, url, active) %}<a id="{{ element_id }}" href="{{ url }}" class="{{ 'font-bold text-gray-900' if active else link }}">{{ label }}</a>{% endmacro %}
@@ -104,7 +105,7 @@
                             <tbody class="bg-white divide-y divide-gray-200">
                                 {% for p in tops[t.ecosystem] %}
                                 <tr>
-                                    <td class="px-6 py-4 text-sm text-gray-900" style="overflow-wrap: anywhere"><a href="{{ package_url(id, t.ecosystem, p.name) }}" class="{{ link }}">{{ p.name }}</a></td>
+                                    <td class="{{ cell_wrap }} text-gray-900" style="overflow-wrap: anywhere"><a href="{{ package_url(id, t.ecosystem, p.name) }}" class="{{ link }}">{{ p.name }}</a></td>
                                     <td class="{{ td }}">{{ '{:,}'.format(p.repos) }}</td>
                                     <td class="{{ td }}">{{ '{:,}'.format(p.versions) }}</td>
                                     <td class="{{ td }}">{{ '{:,}'.format(p.usages) }}</td>

@@ -872,6 +872,7 @@ def osi(request: Request, id: Optional[str] = None):
             {
                 "data": deps,
                 "file_number": file_number,
+                "id": id,
                 "file_types": dependency_file_types(deps),
                 "status": status,
                 "commentary": commentary,

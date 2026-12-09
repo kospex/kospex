@@ -35,6 +35,7 @@
     <body class="bg-white">
         {% import '_reveal.html' as reveal %}
         {% include '_header.html' %}
+        {% from '_table_cells.html' import cell, cell_wrap %}
 
         <!-- Main content area -->
         <div class="container mx-auto px-4 mt-12">
@@ -172,7 +173,7 @@ kospex sca -save {{ file_arg }}    # check a single file again</pre>
                             <tbody class="bg-white divide-y divide-gray-200">
                                 {% for row in data %}
                                 <tr class="hover:bg-gray-50">
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                    <td class="{{ cell }} text-gray-900">
                                         {% if file_path %}
                                         {{ row['file_path'] }}
                                         {% else %}
@@ -180,12 +181,12 @@ kospex sca -save {{ file_arg }}    # check a single file again</pre>
                                            class="text-blue-600 hover:text-blue-800 underline">{{ row['file_path'] }}</a>
                                         {% endif %}
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                    <td class="{{ cell }}">
                                         <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-800">
                                             {{ row['package_type'] }}
                                         </span>
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                    <td class="{{ cell }} font-medium text-gray-900">
                                         {% if row['package_name'] and row['package_type'] in package_types() %}
                                         <a href="{{ package_url(scope_id|default(none), row['package_type'], row_package_name(row)) }}"
                                            class="text-blue-600 hover:text-blue-800 underline">{{ row['package_name'] }}</a>
@@ -194,7 +195,7 @@ kospex sca -save {{ file_arg }}    # check a single file again</pre>
                                     {# A blank declaration with a looked-up version: the file states none, and
                                        kospex supplied one (a Maven BOM, changes/202611-maven-bom-version-resolution.md).
                                        Shown, but marked, so it is not read as what the file says. #}
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right font-mono">
+                                    <td class="{{ cell }} text-gray-900 text-right font-mono">
                                         {% if not row['package_version'] and row['resolved_version'] %}
                                             <span class="text-gray-500 italic"
                                                   title="Not stated in this file. Version supplied by an imported BOM, looked up on deps.dev.">{{ row['resolved_version'] }}</span>
@@ -222,7 +223,7 @@ kospex sca -save {{ file_arg }}    # check a single file again</pre>
                                             {% endif %}
                                         {% endif %}
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-right">
+                                    <td class="{{ cell }} text-right">
                                         {% set _res = row['resolution'] %}
                                         {% set _labels = {'unresolved_spec': 'unresolved spec', 'version_yanked': 'yanked', 'no_satisfying_version': 'no matching version', 'range_not_evaluated': 'range not evaluated', 'package_not_found': 'not found', 'no_version': 'no version', 'lookup_error': 'lookup error', 'not_checked': 'not checked', 'private_skipped': 'private'} %}
                                         {% if _res in _labels %}
@@ -241,7 +242,7 @@ kospex sca -save {{ file_arg }}    # check a single file again</pre>
                                     </td>
                                     {# NULL (or a legacy "") = deps.dev was not asked, so Unknown; 0 is a measured none #}
                                     {% set _adv = row['advisories'] %}
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-right" data-order="{{ _adv if _adv is number else -1 }}">
+                                    <td class="{{ cell }} text-right" data-order="{{ _adv if _adv is number else -1 }}">
                                         {% if _adv is number and _adv > 0 %}
                                             <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-800">{{ _adv }}</span>
                                         {% elif _adv is number %}
@@ -250,7 +251,7 @@ kospex sca -save {{ file_arg }}    # check a single file again</pre>
                                             <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-800">Unknown</span>
                                         {% endif %}
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right font-mono">{{ row['published_at'] }}</td>
+                                    <td class="{{ cell }} text-gray-900 text-right font-mono">{{ row['published_at'] }}</td>
                                 </tr>
                                 {% endfor %}
                             </tbody>

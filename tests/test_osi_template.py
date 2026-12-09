@@ -241,3 +241,38 @@ def test_not_scanned_alone_has_no_empty_explain_why():
                     "repo_dir": "$KOSPEX_CODE/SERVER/ORG/REPO"})
     assert 'id="coverage_toggle"' not in html and 'id="coverage_details"' not in html
     assert "7 supported files not yet scanned" in _text(html)
+
+
+def _summary_row(label, ecosystem):
+    return {"label": label, "ecosystem": ecosystem, "files": 3, "repos": 2,
+            "parsed": "yes", "names": [{"name": label, "files": 3, "repos": 2}]}
+
+
+def _row_after(html, label):
+    """The rest of the Dependency File Summary row whose file type is `label`."""
+    return html.split(f">{label}</summary>")[1].split("</tr>")[0]
+
+
+def test_the_ecosystem_links_to_its_package_list():
+    html = _render({"file_types": [_summary_row("pom.xml", "maven")]})
+    cell = _row_after(html, "pom.xml")
+    assert 'href="/dependencies/summary/?ecosystem=maven"' in cell
+    assert ">maven</a>" in cell
+
+
+def test_the_ecosystem_link_keeps_the_scope():
+    html = _render({"id": "github.com~acme~app", "file_types": [_summary_row("pom.xml", "maven")]})
+    assert 'href="/dependencies/summary/github.com~acme~app?ecosystem=maven"' in html
+
+
+def test_a_file_type_with_no_ecosystem_has_no_link():
+    html = _render({"file_types": [_summary_row("Dockerfile", None)]})
+    cell = _row_after(html, "Dockerfile")
+    assert "/dependencies/summary/" not in cell and ">-</td>" in cell
+
+
+def test_every_ecosystem_a_file_type_names_is_one_the_list_accepts():
+    from kospex.extractors.registry import REGISTRY, Kind
+
+    named = {e.package_type for e in REGISTRY if e.kind == Kind.PACKAGE and e.package_type}
+    assert named and named <= set(kweb2.package_types())
