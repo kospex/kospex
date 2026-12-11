@@ -2,8 +2,10 @@
    repo + repo_id (repo scope), page (a sub-page of the entity, e.g. "Tenure" -
    the entity crumb then links back to its own view), sub_page + page_url
    (a narrower view of page, e.g. one file - the page crumb then links back
-   to page_url). #}
-<nav class="text-sm text-gray-500 mb-2" aria-label="Breadcrumb">
+   to page_url). crumb_size: optional Tailwind text-size class (default
+   text-sm). It must be a literal set by the including template, never a
+   request value: it lands in a class attribute. #}
+<nav class="{{ crumb_size|default('text-sm') }} text-gray-500 mb-2" aria-label="Breadcrumb">
     {% if org or page %}
     <a href="/orgs/{{ git_server }}" class="text-blue-600 hover:text-blue-800 underline">{{ git_server }}</a>
     {% else %}
