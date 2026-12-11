@@ -2,6 +2,21 @@
 
 The format of this changelog is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
+## Unreleased
+
+### Changed
+
+- **Breaking: `kospex sca -out` no longer replaces an existing file unless you add
+  `-overwrite`.** This applies to a dependency file and to `-dependabot`. A script that
+  reruns to the same filename now exits 2 until it passes `-overwrite`. `-out` may not
+  be the input file.
+
+### Fixed
+
+- **A failed `kospex sca -dependabot` run no longer removes the previous `-out` file.**
+  It was emptied as the run started and deleted on any error, including Ctrl-C.
+  `sca -out` now writes to a temporary file and replaces `-out` only on success.
+
 ## 0.7.0 - 2026-12-10
 
 No database migration. `pip install -U kospex` is all that is needed, but kweb now

@@ -27,6 +27,7 @@ import kospex_rebuild as KospexRebuild
 import kospex_schema as KospexSchema
 import kospex_utils as KospexUtils
 import krunner_utils as KrunnerUtils
+from kospex.atomic_output import atomic_output
 from kospex.db import Migrator
 from kospex.db.cli import db_group
 from kospex.habitat_config import HabitatConfig
@@ -808,11 +809,6 @@ def _sca_dependabot(dependabot_path, out, file_path, save, as_json, package_spec
     if getattr(kdeps.kospex_query, "url_failures", None) is not None:
         kdeps.kospex_query.url_failures.clear()
 
-    if os.path.exists(out) and os.path.samefile(dependabot_path, out):
-        err.print("Error: -out must differ from the -dependabot input file.",
-                  style="red", markup=False)
-        exit(1)
-
     def progress(done, _status):
         if done % 25 == 0:
             err.print(f"{done} alerts enriched...", markup=False)
@@ -825,8 +821,8 @@ def _sca_dependabot(dependabot_path, out, file_path, save, as_json, package_spec
                   style="red", markup=False)
         exit(1)
     except OSError as e:
-        # A missing directory or no permission, on -out or the input. The
-        # partial output (if any) has already been removed by enrich_file.
+        # A missing directory or no permission, on -out or the input. -out
+        # has not been touched.
         err.print(f"Error: cannot read {dependabot_path} or write {out}: {e}",
                   style="red", markup=False)
         exit(1)
@@ -852,6 +848,18 @@ def _sca_dependabot(dependabot_path, out, file_path, save, as_json, package_spec
         err.print("OSV did not answer 3 times in a row, so kospex stopped asking OSV: the "
                   "remaining packages have sca_next_clean_status lookup_error. If api.osv.dev "
                   "is blocked here, leave -next-clean off.", style="yellow", markup=False)
+
+
+def _check_sca_out(out, input_path, input_name, overwrite, err):
+    """Refuse a -out that would lose a file, before any lookups are made."""
+    if not os.path.isfile(out):  # new, or a device such as /dev/stdout
+        return
+    if input_path and os.path.isfile(input_path) and os.path.samefile(input_path, out):
+        err.print(f"Error: -out must differ from the {input_name} input file.",
+                  style="red", markup=False)
+        exit(1)
+    if not overwrite:
+        raise click.UsageError(f"{out} already exists. Add -overwrite to replace it.")
 
 
 def _sca_package(package_spec, file_path, save, out, as_json, osv=False):
@@ -1198,7 +1206,10 @@ def _print_osv_section(package_type, package_name, requested):
 @click.option("-json", "as_json", is_flag=True, default=False,
               help="Print the results as JSON on stdout, and nothing else.")
 @click.option("-out", type=click.STRING,
-              help="filename to write CSV results to (JSONL with -dependabot).")
+              help="filename to write CSV results to (JSONL with -dependabot). "
+              "An existing file is refused without -overwrite.")
+@click.option("-overwrite", is_flag=True, default=False,
+              help="With -out, replace the file if it already exists.")
 @click.option("-dependabot", "dependabot_path", metavar="FILE",
               type=click.Path(exists=True, dir_okay=False),
               help="Enrich a JSONL file of Dependabot alerts with deps.dev data, "
@@ -1221,7 +1232,7 @@ def _print_osv_section(package_type, package_name, requested):
               help="Look packages up on deps.dev, or only parse the file. "
                    "Overrides KOSPEX_DEPS_ENRICH (default: enrich).")
 @click.argument("file_path", required=False, type=click.Path(exists=True))
-def sca(repo, scope, save, malware, as_json, out, dependabot_path, package_spec, osv,
+def sca(repo, scope, save, malware, as_json, out, overwrite, dependabot_path, package_spec, osv,
         next_clean, enrich, file_path):
     """
     Run a lightweight software composition analysis (SCA) of a dependency file
@@ -1247,6 +1258,9 @@ def sca(repo, scope, save, malware, as_json, out, dependabot_path, package_spec,
     Package names matching KOSPEX_DEPS_PRIVATE (or GOPRIVATE, for Go) are
     never looked up, even with -enrich, and are listed as private_skipped.
 
+    -out FILE writes the results to a file. An existing file is refused unless
+    -overwrite is given, and is only replaced once the new output is complete.
+
     With -dependabot FILE -out OUT, reads a JSONL file of Dependabot alerts
     (one JSON object per line, as kgit github --dependabot writes it; the
     keys read are package_ecosystem, package_name, current_version and
@@ -1259,7 +1273,7 @@ def sca(repo, scope, save, malware, as_json, out, dependabot_path, package_spec,
     (sca_next_clean_*; sends package names and versions to api.osv.dev). A line
     that is not a JSON object, or whose package_name is not a non-empty
     string or whose versions are neither strings nor null, stops the run,
-    names the line, and leaves no OUT. Needs lookups on (-enrich if KOSPEX_DEPS_ENRICH=false), and cannot
+    names the line, and leaves OUT unwritten. Needs lookups on (-enrich if KOSPEX_DEPS_ENRICH=false), and cannot
     be combined with -json, -save, -scope, -repo, -package or FILE_PATH.
     """
     err = Console(stderr=True, soft_wrap=True)
@@ -1280,6 +1294,11 @@ def sca(repo, scope, save, malware, as_json, out, dependabot_path, package_spec,
         raise click.UsageError("-osv only applies to -package TYPE:NAME@VERSION.")
     if next_clean and not dependabot_path:
         raise click.UsageError("-next-clean only applies to -dependabot.")
+    if overwrite and not out:
+        raise click.UsageError("-overwrite only applies to -out FILENAME.")
+    if out and not package_spec:  # -package refuses -out itself
+        _check_sca_out(out, dependabot_path or file_path,
+                       "-dependabot" if dependabot_path else "FILE_PATH", overwrite, err)
 
     if dependabot_path:
         if not enrich:
@@ -1365,10 +1384,14 @@ def sca(repo, scope, save, malware, as_json, out, dependabot_path, package_spec,
     shown = KospexDependencies.filter_by_scope(results, scopes)
 
     if out:
-        with open(out, "w", newline="", encoding="utf-8") as fh:
-            writer = csv.DictWriter(fh, fieldnames=kdeps.get_table_field_names())
-            writer.writeheader()
-            writer.writerows(kdeps.table_rows(shown))
+        try:
+            with atomic_output(out, newline="") as fh:
+                writer = csv.DictWriter(fh, fieldnames=kdeps.get_table_field_names())
+                writer.writeheader()
+                writer.writerows(kdeps.table_rows(shown))
+        except OSError as e:
+            err.print(f"Error: cannot write {out}: {e}", style="red", markup=False)
+            exit(1)
 
     footer = KospexDependencies.scope_footer(results, scopes)
     if save:

@@ -14,6 +14,7 @@ import datetime
 import json
 import os
 
+from kospex.atomic_output import atomic_output
 from kospex.dependencies.version_diff import change_level, version_diff
 from kospex.integrations.osv import queries as osv_queries
 from kospex.integrations.osv.client import OsvClient, OsvError
@@ -382,9 +383,9 @@ def _check_alert_types(line_no, alert):
 def enrich_file(in_path, out_path, enricher, on_progress=None):
     """Enrich a JSONL file of Dependabot alerts into `out_path`.
 
-    Returns a Counter of `sca_status` over the rows written. On any error the
-    partial output is closed and deleted before the error is re-raised, so a
-    half-written file never looks complete. Raises ValueError, before the
+    Returns a Counter of `sca_status` over the rows written. `out_path` is only
+    written once every line has been enriched: on any error it is left as it
+    was, so a half-written file never looks complete. Raises ValueError, before the
     input is opened or the output touched, when both paths are the same file.
     """
     if os.path.realpath(in_path) == os.path.realpath(out_path) or (
@@ -393,45 +394,28 @@ def enrich_file(in_path, out_path, enricher, on_progress=None):
         raise ValueError("output path must differ from the input path")
 
     counts = collections.Counter()
-    out = None
-    opened = False
-    try:
-        # Binary + per-line decode: text-mode decoding is chunked, so it
-        # cannot say which line held the bad bytes.
-        with open(in_path, "rb") as src:
-            out = open(out_path, "w", encoding="utf-8", newline="\n")
-            opened = True
-            for line_no, raw in enumerate(src, start=1):
-                try:
-                    line = raw.decode("utf-8")
-                except UnicodeDecodeError as exc:
-                    raise DependabotInputError(
-                        line_no, f"not valid UTF-8: {exc}") from exc
-                line = line.rstrip("\r\n")
-                if not line.strip():
-                    raise DependabotInputError(line_no, "blank line")
-                try:
-                    alert = json.loads(line)
-                except ValueError as exc:
-                    raise DependabotInputError(line_no, f"invalid JSON: {exc}") from exc
-                if not isinstance(alert, dict):
-                    raise DependabotInputError(line_no, "not a JSON object")
-                _check_alert_types(line_no, alert)
-                row = enricher.enrich(alert)
-                out.write(json.dumps(row, ensure_ascii=False) + "\n")
-                status = row["sca_status"]
-                counts[status] += 1
-                if on_progress:
-                    on_progress(line_no, status)
-            out.close()
-            out = None
-    except BaseException:
-        if out is not None:
-            out.close()
-        if opened:   # never delete a file we did not truncate
+    # Binary + per-line decode: text-mode decoding is chunked, so it
+    # cannot say which line held the bad bytes.
+    with open(in_path, "rb") as src, atomic_output(out_path, newline="\n") as out:
+        for line_no, raw in enumerate(src, start=1):
             try:
-                os.remove(out_path)
-            except FileNotFoundError:
-                pass
-        raise
+                line = raw.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise DependabotInputError(line_no, f"not valid UTF-8: {exc}") from exc
+            line = line.rstrip("\r\n")
+            if not line.strip():
+                raise DependabotInputError(line_no, "blank line")
+            try:
+                alert = json.loads(line)
+            except ValueError as exc:
+                raise DependabotInputError(line_no, f"invalid JSON: {exc}") from exc
+            if not isinstance(alert, dict):
+                raise DependabotInputError(line_no, "not a JSON object")
+            _check_alert_types(line_no, alert)
+            row = enricher.enrich(alert)
+            out.write(json.dumps(row, ensure_ascii=False) + "\n")
+            status = row["sca_status"]
+            counts[status] += 1
+            if on_progress:
+                on_progress(line_no, status)
     return counts
