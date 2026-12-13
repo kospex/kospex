@@ -68,7 +68,7 @@ Kospex employs multiple layers of automated security testing:
 - **GitHub Secrets Detection**: Automatically scans for exposed secrets and API keys, and blocks pushes containing secrets (push protection)
 - **CodeQL (SAST)**: Static Application Security Testing for code vulnerability detection
 - **Dependabot alerts (SCA)**: Software Composition Analysis alerts for vulnerable dependencies
-- **[Vulnetix](https://www.vulnetix.com/)** - Specialist security vendor with many application security capabilties and quality data feeds
+- **[Vulnesis](https://www.vulnes.is/)** - Specialist security vendor with many application security capabilties and quality data feeds
 
 ### Web Interface Security
 
