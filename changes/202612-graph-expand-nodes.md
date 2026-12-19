@@ -37,6 +37,8 @@ The menu now adds to the graph on screen.
   "Reset Positions" re-fetches the base query, so it also drops anything added.
 - **Case.** Node ids are lowercased (`get_graph_info` selects `LOWER(author_email)`)
   but stored emails are not, so the repos lookup matches with `ignore_case`.
+- **Sidebar escaping.** `updateSidebar` put labels, ids and info (from git author
+  emails and repo names) into `.html()` unescaped (CWE-79). It now escapes every field.
 - **Empty ids.** `get_graph_info` treats a falsy author or repo as "no filter"
   and returns the whole database (81k nodes on a real DB). The service returns
   nothing for a blank id and the repos route answers 400.
