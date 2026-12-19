@@ -596,19 +596,30 @@
                 }
             }
 
+            // Labels, ids and info come from git author emails and repo names,
+            // which can hold any characters. Escape before they reach .html().
+            function esc(value) {
+                return String(value ?? "")
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;")
+                    .replace(/"/g, "&quot;")
+                    .replace(/'/g, "&#39;");
+            }
+
             function updateSidebar(d) {
                 const nodeInfo = d3.select("#nodeInfo");
-                const node_label = d.label || d.id;
+                const node_label = esc(d.label || d.id);
                 nodeInfo.html(`
                     <div class="space-y-3">
-                        <h4 class="font-semibold text-gray-900">${d.label || d.id}</h4>
-                        ${d.id_b64 ? `<h4><a href="/developer/${d.id_b64}" class="text-blue-600 hover:text-blue-800 underline">${node_label}</a></h4>` : ''}
+                        <h4 class="font-semibold text-gray-900">${node_label}</h4>
+                        ${d.id_b64 ? `<h4><a href="/developer/${encodeURIComponent(d.id_b64)}" class="text-blue-600 hover:text-blue-800 underline">${node_label}</a></h4>` : ''}
                         <div class="space-y-2">
                             <p class="text-sm"><span class="font-medium text-gray-700">Type:</span> <span class="text-gray-600">${d.group === 1 ? "Developer" : "Repository"}</span></p>
-                            <p class="text-sm"><span class="font-medium text-gray-700">ID:</span> <span class="text-gray-600 font-mono text-xs">${d.id}</span></p>
-                            ${d.id_b64 ? `<p class="text-sm"><span class="font-medium text-gray-700">Base64:</span> <span class="text-gray-600 font-mono text-xs">${d.id_b64}</span></p>` : ''}
-                            ${d.group === 1 ? `<p class="text-sm"><span class="font-medium text-gray-700">Repos contributed to:</span> <span class="text-gray-600">${d.repos}</span></p>` : ""}
-                            ${d.info ? `<p class="text-sm"><span class="font-medium text-gray-700">Info:</span> <span class="text-gray-600">${d.info}</span></p>` : ""}
+                            <p class="text-sm"><span class="font-medium text-gray-700">ID:</span> <span class="text-gray-600 font-mono text-xs">${esc(d.id)}</span></p>
+                            ${d.id_b64 ? `<p class="text-sm"><span class="font-medium text-gray-700">Base64:</span> <span class="text-gray-600 font-mono text-xs">${esc(d.id_b64)}</span></p>` : ''}
+                            ${d.group === 1 ? `<p class="text-sm"><span class="font-medium text-gray-700">Repos contributed to:</span> <span class="text-gray-600">${esc(d.repos)}</span></p>` : ""}
+                            ${d.info ? `<p class="text-sm"><span class="font-medium text-gray-700">Info:</span> <span class="text-gray-600">${esc(d.info)}</span></p>` : ""}
                         </div>
                     </div>
                 `);
