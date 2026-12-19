@@ -130,3 +130,22 @@ def test_a_cache_miss_counts_as_a_fetch_even_when_it_fails(kq, monkeypatch):
 
     assert (content, status) == (None, None)
     assert kq.url_fetches == before + 1
+
+
+def test_on_fetch_is_called_for_a_request_and_not_for_a_cache_hit(kq, monkeypatch):
+    """The hook behind the dots in `sca -dependabot`: one call per round trip."""
+    import requests
+
+    def _boom(*args, **kwargs):
+        raise requests.RequestException("network down")
+
+    monkeypatch.setattr(requests, "get", _boom)
+    calls = []
+    kq.on_fetch = lambda: calls.append(1)
+
+    _cache_entry(kq, age_seconds=60)
+    kq.url_request_with_status(URL)             # served from the cache
+    assert calls == []
+
+    kq.url_request_with_status(URL + "/other")  # miss: goes to the network
+    assert calls == [1]

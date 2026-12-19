@@ -130,6 +130,9 @@ class KospexQuery:
         # microseconds, a fetch costs a round trip. Read as a delta around a unit
         # of work; see kospex.osi_run_log.
         self.url_fetches = 0
+        # Called with no arguments for each such request, so a long run can show
+        # that it is working. Never called for a cache hit.
+        self.on_fetch = None
         # The outcome of the latest url_request_with_status call, for callers
         # whose path to it discards the status (release_list() -> first_release()).
         # last_url_error is the requests exception when no HTTP response came
@@ -1787,6 +1790,8 @@ class KospexQuery:
         # after, so a failed fetch still counts as a round trip spent -- it cost
         # the same wall-clock time as a successful one.
         self.url_fetches += 1
+        if self.on_fetch:
+            self.on_fetch()
         try:
             response = requests.get(url, timeout=timeout, headers=headers)
             response.raise_for_status()  # Raise an exception for HTTP errors

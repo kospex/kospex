@@ -106,13 +106,15 @@ def _deps_dev_version(package_type, version):
 class Enricher:
     """Adds SCA_FIELDS to Dependabot alerts using `kdeps` (KospexDependencies)."""
 
-    def __init__(self, kdeps, now=None, next_clean=False, osv_client=None):
+    def __init__(self, kdeps, now=None, next_clean=False, osv_client=None,
+                 on_osv_request=None):
         self.kdeps = kdeps
         self.now = now
         self.next_clean = next_clean
         self.osv_stopped = False                       # set after MAX_OSV_FAILURES
         self.next_clean_counts = collections.Counter()  # sca_next_clean_status -> rows
         self._osv = osv_client
+        self._on_osv_request = on_osv_request
         self._osv_failures = 0
         self._releases = {}   # (type, name) -> (releases | None, status)
         self._details = {}    # (type, name, version) -> detail | None
@@ -283,6 +285,7 @@ class Enricher:
         if self._osv is None:
             query = getattr(self.kdeps, "kospex_query", None)
             self._osv = OsvClient(cached_get=getattr(query, "url_request_with_status", None))
+            self._osv.on_request = self._on_osv_request
         return self._osv
 
     def _releases_to_patched(self, package_type, name, current, patched, releases):

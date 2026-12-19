@@ -809,28 +809,57 @@ def _sca_dependabot(dependabot_path, out, file_path, save, as_json, package_spec
     if getattr(kdeps.kospex_query, "url_failures", None) is not None:
         kdeps.kospex_query.url_failures.clear()
 
+    try:
+        with open(dependabot_path, "rb") as fh:
+            total = sum(1 for _ in fh)
+    except OSError:
+        total = None    # enrich_file reports the real problem below
+    of_total = f" of {total}" if total else ""
+    count = f"{total} alerts" if total else "alerts"
+    err.print(f"Enriching {count} from {dependabot_path}...", markup=False)
+
+    # One "." per request that goes to the network (deps.dev, OSV), none for a
+    # lookup answered from the cache. Only on a terminal: a log file would just
+    # get long lines of dots.
+    dots = {"open": False}
+
+    def tick():
+        if err.is_terminal:
+            err.print(".", end="", markup=False)
+            dots["open"] = True
+
     def progress(done, _status):
         if done % 25 == 0:
-            err.print(f"{done} alerts enriched...", markup=False)
+            prefix = " " if dots["open"] else ""
+            dots["open"] = False
+            err.print(f"{prefix}{done}{of_total} alerts enriched...", markup=False)
 
-    enricher = Enricher(kdeps, next_clean=next_clean)
+    enricher = Enricher(kdeps, next_clean=next_clean, on_osv_request=tick)
+    query = kdeps.kospex_query
+    query.on_fetch = tick
     try:
         counts = enrich_file(dependabot_path, out, enricher, on_progress=progress)
     except DependabotInputError as e:
+        _end_dot_line(err, dots)
         err.print(f"Error: {dependabot_path}: {e}. {out} was not written.",
                   style="red", markup=False)
         exit(1)
     except OSError as e:
+        _end_dot_line(err, dots)
         # A missing directory or no permission, on -out or the input. -out
         # has not been touched.
         err.print(f"Error: cannot read {dependabot_path} or write {out}: {e}",
                   style="red", markup=False)
         exit(1)
     except ValueError as e:
+        _end_dot_line(err, dots)
         # Backstop: an invalid KOSPEX_DEPS_PRIVATE is normally refused up
         # front by enrich_decision(), before this function runs.
         err.print(f"Error: {e}.", style="red", markup=False)
         exit(1)
+    finally:
+        query.on_fetch = None
+    _end_dot_line(err, dots)
 
     failures = getattr(kdeps.kospex_query, "url_failures", None)
     for line in KospexUtils.url_failure_summary(failures):
@@ -848,6 +877,13 @@ def _sca_dependabot(dependabot_path, out, file_path, save, as_json, package_spec
         err.print("OSV did not answer 3 times in a row, so kospex stopped asking OSV: the "
                   "remaining packages have sca_next_clean_status lookup_error. If api.osv.dev "
                   "is blocked here, leave -next-clean off.", style="yellow", markup=False)
+
+
+def _end_dot_line(err, dots):
+    """Finish a line of progress dots, so the next message starts on its own line."""
+    if dots["open"]:
+        err.print()
+        dots["open"] = False
 
 
 def _check_sca_out(out, input_path, input_name, overwrite, err):
