@@ -1831,6 +1831,36 @@ def org_graph(request: Request, org_key: Optional[str] = None, focus: Optional[s
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
+@app.get("/graph-expand/repos", response_class=JSONResponse)
+def graph_expand_repos(author_email: str):
+    """Graph data for a developer's repos, merged into the graph page by its menu."""
+    try:
+        if not author_email.strip():
+            raise HTTPException(status_code=400, detail="author_email is required")
+        # A + in an email can arrive as a space
+        return graph_service.get_author_repos_graph(author_email.strip().replace(" ", "+"))
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error in graph_expand_repos endpoint: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+
+@app.get("/graph-expand/key-developers/{repo_id}", response_class=JSONResponse)
+def graph_expand_key_developers(repo_id: str, top: int = 5):
+    """Graph data for a repo's top developers by commits, for the graph page's menu."""
+    try:
+        if not KospexUtils.parse_repo_id(repo_id):
+            raise HTTPException(status_code=400, detail="Not a repo ID")
+        _require_known_scope({"repo_id": repo_id}, repo_id)
+        return graph_service.get_key_developers_graph(repo_id, top=max(1, min(top, 50)))
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error in graph_expand_key_developers endpoint: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+
 @app.get("/tenure/", response_class=HTMLResponse)
 @app.get("/tenure/{id}", response_class=HTMLResponse)
 def tenure(request: Request, id: Optional[str] = None):

@@ -192,9 +192,9 @@
                 }
             });
 
+            // The menu acts on a node, so the background has none
             svg.on("contextmenu", function (event) {
                 event.preventDefault();
-                showContextMenu(event);
             });
 
             let simulation = d3
@@ -492,6 +492,14 @@
                 updateSidebar(d);
             }
 
+            function isDeveloper(d) {
+                return d.group === 1;
+            }
+
+            function isRepo(d) {
+                return d.node_type === "repo";
+            }
+
             function showContextMenu(event, d) {
                 event.preventDefault();
                 const contextMenu = d3.select("#contextMenu");
@@ -500,31 +508,17 @@
                     .style("top", event.pageY + "px")
                     .style("display", "block");
 
-                // Show/hide options based on node type (if a node was clicked)
-                if (d) {
-                    d3.select("#addDevelopers").style(
-                        "display",
-                        d.group === 2 ? "block" : "none",
-                    );
-                    d3.select("#addRepos").style(
-                        "display",
-                        d.group === 1 ? "block" : "none",
-                    );
-                    d3.select("#addFiles").style(
-                        "display",
-                        d.group === 2 ? "block" : "none",
-                    );
-                } else {
-                    // Show all options if right-clicked on SVG background
-                    d3.selectAll("#contextMenu li").style("display", "block");
-                }
-
-                // Set up click handlers for menu items
-                d3.select("#addDevelopers").on("click", () =>
-                    addItems(d, "developers"),
-                );
-                d3.select("#addRepos").on("click", () => addItems(d, "repos"));
-                d3.select("#addFiles").on("click", () => addItems(d, "files"));
+                // Developers can add their repos. Repos can add their key
+                // developers and files. A file node has neither.
+                d3.select("#addRepos")
+                    .style("display", isDeveloper(d) ? "block" : "none")
+                    .on("click", () => expandNode(d, "repos"));
+                d3.select("#addKeyDevelopers")
+                    .style("display", isRepo(d) ? "block" : "none")
+                    .on("click", () => expandNode(d, "key-developers"));
+                d3.select("#addFiles")
+                    .style("display", isRepo(d) ? "block" : "none")
+                    .on("click", () => expandNode(d, "files"));
             }
 
             // Hide context menu when clicking outside
@@ -532,28 +526,74 @@
                 d3.select("#contextMenu").style("display", "none");
             });
 
-            async function addItems(node, itemType) {
-                const nodeId = node.id;
-                const endpoint = `/add-${itemType}/${nodeId}`;
-                try {
-                    const response = await fetch(endpoint, { method: "POST" });
-                    if (!response.ok) {
-                        throw new Error(
-                            `HTTP error! status: ${response.status}`,
-                        );
-                    }
-                    const result = await response.json();
-                    console.log(`Added ${itemType} to ${nodeId}:`, result);
-                    // Refresh the graph data
-                    await updateGraphPeriodically();
-                } catch (error) {
-                    console.error(
-                        `Error adding ${itemType} to ${nodeId}:`,
-                        error,
-                    );
+            let toastTimer = null;
+            function showToast(message) {
+                const toast = d3.select("#graphToast");
+                toast.text(message).style("display", "block");
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(
+                    () => toast.style("display", "none"),
+                    3000,
+                );
+            }
+
+            const linkEnd = (end) => (typeof end === "object" ? end.id : end);
+
+            // Merge extra nodes and links into the graph on screen, keeping
+            // the positions of nodes already there. d3 swaps a link's source
+            // and target from ids to node objects, so compare by id.
+            function mergeGraph(extra, near) {
+                const known = new Set(data.nodes.map((n) => n.id));
+                const newNodes = extra.nodes.filter((n) => !known.has(n.id));
+                newNodes.forEach((n) => {
+                    // Start beside the node that was expanded, not at 0,0
+                    n.x = near.x + (Math.random() - 0.5) * 80;
+                    n.y = near.y + (Math.random() - 0.5) * 80;
+                });
+
+                const linkKey = (l) => `${linkEnd(l.source)}|${linkEnd(l.target)}`;
+                const knownLinks = new Set(data.links.map(linkKey));
+                const newLinks = extra.links.filter(
+                    (l) => !knownLinks.has(linkKey(l)),
+                );
+
+                if (newNodes.length || newLinks.length) {
+                    updateGraph({
+                        nodes: data.nodes.concat(newNodes),
+                        links: data.links.concat(newLinks),
+                    });
                 }
-                // Hide the context menu
+                return { nodes: newNodes.length, links: newLinks.length };
+            }
+
+            async function expandNode(node, kind) {
                 d3.select("#contextMenu").style("display", "none");
+
+                if (kind === "files") {
+                    showToast("Add files: not yet implemented");
+                    return;
+                }
+
+                const endpoint =
+                    kind === "repos"
+                        ? `/graph-expand/repos?author_email=${encodeURIComponent(node.id)}`
+                        : `/graph-expand/key-developers/${encodeURIComponent(node.id)}`;
+                const noun = kind === "repos" ? "repos" : "developers";
+                try {
+                    const response = await fetch(endpoint);
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    const added = mergeGraph(await response.json(), node);
+                    showToast(
+                        added.nodes
+                            ? `Added ${added.nodes} ${noun}`
+                            : `No more ${noun} to add`,
+                    );
+                } catch (error) {
+                    console.error(`Error adding ${noun} to ${node.id}:`, error);
+                    showToast(`Could not add ${noun}`);
+                }
             }
 
             function updateSidebar(d) {
@@ -663,10 +703,11 @@
         </script>
         <div id="contextMenu" class="hidden fixed z-50 bg-white border border-gray-300 rounded-lg shadow-lg">
             <ul class="py-2">
-                <li><a href="#" id="addDevelopers" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Add developers</a></li>
+                <li><a href="#" id="addKeyDevelopers" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Add key developers</a></li>
                 <li><a href="#" id="addRepos" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Add repos</a></li>
                 <li><a href="#" id="addFiles" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Add files</a></li>
             </ul>
         </div>
+        <div id="graphToast" style="left: 50%; transform: translateX(-50%);" class="hidden fixed bottom-6 z-50 bg-gray-800 text-white text-sm rounded-lg shadow-lg px-4 py-2"></div>
     </body>
 </html>
