@@ -830,9 +830,8 @@ def _sca_dependabot(dependabot_path, out, file_path, save, as_json, package_spec
 
     def progress(done, _status):
         if done % 25 == 0:
-            prefix = " " if dots["open"] else ""
-            dots["open"] = False
-            err.print(f"{prefix}{done}{of_total} alerts enriched...", markup=False)
+            _end_dot_line(err, dots)
+            err.print(f"{done}{of_total} alerts enriched...", markup=False)
 
     enricher = Enricher(kdeps, next_clean=next_clean, on_osv_request=tick)
     query = kdeps.kospex_query

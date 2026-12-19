@@ -7,9 +7,9 @@ The format of this changelog is based on [Keep a Changelog](https://keepachangel
 ### Added
 
 - **`kospex sca -dependabot` shows what it is doing.** It prints `Enriching N alerts from
-  FILE...` when it starts, reports `25 of N alerts enriched...`, and on a terminal prints a
-  `.` for each request that goes to deps.dev or OSV (none for a lookup served from the
-  cache).
+  FILE...` when it starts, reports `25 of N alerts enriched...`, and on a terminal prints
+  a line of dots above each report, one for each request that goes to deps.dev or OSV
+  (none for a lookup served from the cache).
 
 ### Changed
 

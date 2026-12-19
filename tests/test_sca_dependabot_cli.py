@@ -225,9 +225,11 @@ def test_a_dot_per_network_request_only_on_a_terminal(run, paths, monkeypatch):
     r = run(["-dependabot", str(src), "-out", str(out), "-overwrite"])
     assert r.exit_code == 0, r.stderr
     plain = re.sub(r"\x1b\[[0-9;]*m", "", r.stderr)    # rich colours the numbers
-    progress = [ln for ln in plain.splitlines() if "25 of 25" in ln]
-    assert progress and progress[0].startswith(".")
-    assert progress[0].count(".") >= 25 + 3    # a dot per alert, plus the "..."
+    lines = plain.splitlines()
+    at = next(i for i, ln in enumerate(lines) if "25 of 25 alerts enriched..." in ln)
+    # the dots end their own line, and the message starts on the next one
+    assert lines[at] == "25 of 25 alerts enriched..."
+    assert set(lines[at - 1]) == {"."} and len(lines[at - 1]) >= 25   # a dot per alert
     assert query.on_fetch is None
 
 

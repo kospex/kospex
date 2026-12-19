@@ -31,7 +31,7 @@ kospex sca -dependabot alerts.jsonl -out alerts-enriched.jsonl [-enrich] [-next-
 - An existing file at `-out` is refused (a usage error, exit 2) unless `-overwrite` is
   given. The check is made before any lookups.
 - Progress goes to stderr: `Enriching N alerts from FILE...` at the start, then
-  `25 of N alerts enriched...` every 25 alerts, with a `.` before it for each request made
+  `25 of N alerts enriched...` every 25 alerts, with a line of dots above it, one for each request made
   to deps.dev or OSV (terminal only; a lookup answered from the cache makes no dot). A
   summary of `sca_status` counts follows when the run finishes. Failed lookups are summarised on stderr too.
 - Lookups are the point of the command, so there is no parse-only form. If lookups are
