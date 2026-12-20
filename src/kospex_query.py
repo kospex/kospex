@@ -3256,11 +3256,14 @@ class KospexQuery:
     #    return kd.execute()
 
     def get_graph_info(
-        self, org_key=None, author_email=None, repo_id=None, git_server=None, by_repo=None
+        self, org_key=None, author_email=None, repo_id=None, git_server=None, by_repo=None,
+        ignore_case=False,
     ):
         """
         Return a list of repos and developers for graphing
         If by_repo is True, group by repo and NOT the author
+        If ignore_case is True, author_email matches regardless of case. Graph
+        node ids are lowercased, so a lookup from a node needs it.
         """
         params = locals()
 
@@ -3292,7 +3295,10 @@ class KospexQuery:
         if git_server:
             kd.where("_git_server", "=", git_server)
 
-        if author_email:
+        if author_email and ignore_case:
+            kd.where_clause.append("LOWER(author_email) = ?")
+            kd.params.append(author_email.lower())
+        elif author_email:
             kd.where("author_email", "=", author_email)
 
         if repo_id:

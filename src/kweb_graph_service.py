@@ -55,6 +55,31 @@ class GraphService:
         # Process the data into graph format
         return self._process_graph_data(org_info, repo_id, focus)
 
+    def get_author_repos_graph(self, author_email):
+        """Graph data for every repo one developer has committed to.
+
+        Used by the graph page's "Add repos" menu item. author_email is a graph
+        node id, which is lowercased, so the match ignores case.
+        """
+        if not author_email:
+            # get_graph_info treats a falsy author as "no filter": the whole DB
+            return {"nodes": [], "links": []}
+        rows = self.query.get_graph_info(author_email=author_email, ignore_case=True)
+        return self._process_graph_data(rows, None, None)
+
+    def get_key_developers_graph(self, repo_id, top=5):
+        """Graph data for the top developers of one repo, by commit count.
+
+        Used by the graph page's "Add key developers" menu item. Counts come
+        from the same query as the rest of the graph, so link widths agree.
+        Bots are kept and carry is_bot, as elsewhere in the graph.
+        """
+        if not repo_id:
+            return {"nodes": [], "links": []}
+        rows = [r for r in self.query.get_graph_info(repo_id=repo_id) if r.get("author")]
+        rows.sort(key=lambda r: (-r["commits"], r["author"]))
+        return self._process_graph_data(rows[:top], None, None)
+
     def _get_org_info(self, focus, org_key, repo_id, author_email, git_server, request_args):
         """Fetch raw organization/graph info based on parameters."""
         if org_key:
