@@ -4,6 +4,7 @@ The lookup layer is the Task 1 StubDeps, swapped in for `kospex_cli.kospex`,
 so no network is used.
 """
 import json
+import re
 
 import pytest
 from click.testing import CliRunner
@@ -188,3 +189,61 @@ def test_unwritable_out_exits_1_without_traceback(run, paths, tmp_path):
     assert "Traceback" not in r.stderr
     assert not isinstance(r.exception, OSError)
     assert not out.exists()
+
+
+def test_start_line_names_the_alert_count_and_file(run, paths):
+    src, out = paths
+    r = run(["-dependabot", str(src), "-out", str(out)])
+    assert r.exit_code == 0, r.stderr
+    assert r.stderr.splitlines()[0] == f"Enriching 3 alerts from {src}..."
+
+
+def test_progress_line_shows_the_total(run, paths, monkeypatch):
+    src, out = paths
+    src.write_text("\n".join(json.dumps(_alert()) for _ in range(25)) + "\n")
+    r = run(["-dependabot", str(src), "-out", str(out)])
+    assert "25 of 25 alerts enriched..." in r.stderr.splitlines()
+
+
+def test_a_dot_per_network_request_only_on_a_terminal(run, paths, monkeypatch):
+    src, out = paths
+    src.write_text("\n".join(json.dumps(_alert(package_name=f"pkg{i}")) for i in range(25)) + "\n")
+    query = kospex_cli.kospex.dependencies.kospex_query
+
+    # The stub's release_list stands in for the network: fire the hook as the
+    # real url_request_with_status does for a fetch (not for a cache hit).
+    real = run.stub.release_list
+    def fetching(*args, **kwargs):
+        query.on_fetch()
+        return real(*args, **kwargs)
+    monkeypatch.setattr(run.stub, "release_list", fetching)
+
+    r = run(["-dependabot", str(src), "-out", str(out)])
+    assert "25 of 25 alerts enriched..." in r.stderr.splitlines()   # no dots: not a terminal
+
+    monkeypatch.setattr("rich.console.Console.is_terminal", property(lambda self: True))
+    r = run(["-dependabot", str(src), "-out", str(out), "-overwrite"])
+    assert r.exit_code == 0, r.stderr
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", r.stderr)    # rich colours the numbers
+    lines = plain.splitlines()
+    at = next(i for i, ln in enumerate(lines) if "25 of 25 alerts enriched..." in ln)
+    # the dots end their own line, and the message starts on the next one
+    assert lines[at] == "25 of 25 alerts enriched..."
+    assert set(lines[at - 1]) == {"."} and len(lines[at - 1]) >= 25   # a dot per alert
+    assert query.on_fetch is None
+
+
+def test_dot_line_is_ended_before_an_error(run, tmp_path, monkeypatch):
+    src = tmp_path / "bad.jsonl"
+    src.write_text(json.dumps(_alert()) + "\n{not json\n")
+    monkeypatch.setattr("rich.console.Console.is_terminal", property(lambda self: True))
+    query = kospex_cli.kospex.dependencies.kospex_query
+    real = run.stub.release_list
+    def fetching(*args, **kwargs):
+        query.on_fetch()
+        return real(*args, **kwargs)
+    monkeypatch.setattr(run.stub, "release_list", fetching)
+    r = run(["-dependabot", str(src), "-out", str(tmp_path / "o.jsonl")])
+    assert r.exit_code == 1
+    error = [ln for ln in r.stderr.splitlines() if "Error:" in ln]
+    assert error and not error[0].lstrip("\x1b[0123456789;m").startswith(".")

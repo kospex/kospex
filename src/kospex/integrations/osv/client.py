@@ -50,6 +50,8 @@ class OsvClient:
         self.cached_get = cached_get
         self._sleep = sleep
         self.requests_made = 0
+        # Called with no arguments before each HTTP request (retries included).
+        self.on_request = None
 
     def query(self, ecosystem, name, version):
         """Every vulnerability record affecting this package at this version.
@@ -139,6 +141,8 @@ class OsvClient:
         waited = 0.0
         for attempt in range(MAX_RETRIES + 1):
             self.requests_made += 1
+            if self.on_request:
+                self.on_request()
             try:
                 response = self.session.request(method, url, timeout=TIMEOUT,
                                                 allow_redirects=False, **kwargs)

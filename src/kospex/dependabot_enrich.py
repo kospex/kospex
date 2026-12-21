@@ -14,6 +14,7 @@ import datetime
 import json
 import os
 
+from kospex.atomic_output import atomic_output
 from kospex.dependencies.version_diff import change_level, version_diff
 from kospex.integrations.osv import queries as osv_queries
 from kospex.integrations.osv.client import OsvClient, OsvError
@@ -105,13 +106,15 @@ def _deps_dev_version(package_type, version):
 class Enricher:
     """Adds SCA_FIELDS to Dependabot alerts using `kdeps` (KospexDependencies)."""
 
-    def __init__(self, kdeps, now=None, next_clean=False, osv_client=None):
+    def __init__(self, kdeps, now=None, next_clean=False, osv_client=None,
+                 on_osv_request=None):
         self.kdeps = kdeps
         self.now = now
         self.next_clean = next_clean
         self.osv_stopped = False                       # set after MAX_OSV_FAILURES
         self.next_clean_counts = collections.Counter()  # sca_next_clean_status -> rows
         self._osv = osv_client
+        self._on_osv_request = on_osv_request
         self._osv_failures = 0
         self._releases = {}   # (type, name) -> (releases | None, status)
         self._details = {}    # (type, name, version) -> detail | None
@@ -282,6 +285,7 @@ class Enricher:
         if self._osv is None:
             query = getattr(self.kdeps, "kospex_query", None)
             self._osv = OsvClient(cached_get=getattr(query, "url_request_with_status", None))
+            self._osv.on_request = self._on_osv_request
         return self._osv
 
     def _releases_to_patched(self, package_type, name, current, patched, releases):
@@ -382,9 +386,9 @@ def _check_alert_types(line_no, alert):
 def enrich_file(in_path, out_path, enricher, on_progress=None):
     """Enrich a JSONL file of Dependabot alerts into `out_path`.
 
-    Returns a Counter of `sca_status` over the rows written. On any error the
-    partial output is closed and deleted before the error is re-raised, so a
-    half-written file never looks complete. Raises ValueError, before the
+    Returns a Counter of `sca_status` over the rows written. `out_path` is only
+    written once every line has been enriched: on any error it is left as it
+    was, so a half-written file never looks complete. Raises ValueError, before the
     input is opened or the output touched, when both paths are the same file.
     """
     if os.path.realpath(in_path) == os.path.realpath(out_path) or (
@@ -393,45 +397,28 @@ def enrich_file(in_path, out_path, enricher, on_progress=None):
         raise ValueError("output path must differ from the input path")
 
     counts = collections.Counter()
-    out = None
-    opened = False
-    try:
-        # Binary + per-line decode: text-mode decoding is chunked, so it
-        # cannot say which line held the bad bytes.
-        with open(in_path, "rb") as src:
-            out = open(out_path, "w", encoding="utf-8", newline="\n")
-            opened = True
-            for line_no, raw in enumerate(src, start=1):
-                try:
-                    line = raw.decode("utf-8")
-                except UnicodeDecodeError as exc:
-                    raise DependabotInputError(
-                        line_no, f"not valid UTF-8: {exc}") from exc
-                line = line.rstrip("\r\n")
-                if not line.strip():
-                    raise DependabotInputError(line_no, "blank line")
-                try:
-                    alert = json.loads(line)
-                except ValueError as exc:
-                    raise DependabotInputError(line_no, f"invalid JSON: {exc}") from exc
-                if not isinstance(alert, dict):
-                    raise DependabotInputError(line_no, "not a JSON object")
-                _check_alert_types(line_no, alert)
-                row = enricher.enrich(alert)
-                out.write(json.dumps(row, ensure_ascii=False) + "\n")
-                status = row["sca_status"]
-                counts[status] += 1
-                if on_progress:
-                    on_progress(line_no, status)
-            out.close()
-            out = None
-    except BaseException:
-        if out is not None:
-            out.close()
-        if opened:   # never delete a file we did not truncate
+    # Binary + per-line decode: text-mode decoding is chunked, so it
+    # cannot say which line held the bad bytes.
+    with open(in_path, "rb") as src, atomic_output(out_path, newline="\n") as out:
+        for line_no, raw in enumerate(src, start=1):
             try:
-                os.remove(out_path)
-            except FileNotFoundError:
-                pass
-        raise
+                line = raw.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise DependabotInputError(line_no, f"not valid UTF-8: {exc}") from exc
+            line = line.rstrip("\r\n")
+            if not line.strip():
+                raise DependabotInputError(line_no, "blank line")
+            try:
+                alert = json.loads(line)
+            except ValueError as exc:
+                raise DependabotInputError(line_no, f"invalid JSON: {exc}") from exc
+            if not isinstance(alert, dict):
+                raise DependabotInputError(line_no, "not a JSON object")
+            _check_alert_types(line_no, alert)
+            row = enricher.enrich(alert)
+            out.write(json.dumps(row, ensure_ascii=False) + "\n")
+            status = row["sca_status"]
+            counts[status] += 1
+            if on_progress:
+                on_progress(line_no, status)
     return counts

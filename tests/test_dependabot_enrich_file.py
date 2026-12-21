@@ -94,14 +94,15 @@ def test_out_equals_in_refused(tmp_path):
     assert src.read_bytes() == before
 
 
-def test_error_leaves_no_complete_looking_output(tmp_path):
+def test_error_keeps_the_previous_output_untouched(tmp_path):
     good = json.dumps(_alert())
     src = _write(tmp_path / "in.jsonl", f"{good}\n{good}\nnope\n")
     out = tmp_path / "out.jsonl"
-    out.write_text("old complete-looking content\n")
+    out.write_text("previous result\n")
     with pytest.raises(DependabotInputError):
         enrich_file(src, out, _enricher())
-    assert not out.exists()
+    assert out.read_text() == "previous result\n"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["in.jsonl", "out.jsonl"]
 
 
 def test_unexpected_exception_deletes_output_and_reraises(tmp_path):

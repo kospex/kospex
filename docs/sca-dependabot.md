@@ -22,14 +22,18 @@ database.
 ## Usage
 
 ```bash
-kospex sca -dependabot alerts.jsonl -out alerts-enriched.jsonl [-enrich] [-next-clean]
+kospex sca -dependabot alerts.jsonl -out alerts-enriched.jsonl [-enrich] [-next-clean] [-overwrite]
 ```
 
 - `-out` is required. The output is JSONL: same number of lines, same order, every input
   key unchanged, then every `sca_*` key (null when unknown). Every output line has the
   same keys.
-- A summary of `sca_status` counts goes to stderr when the run finishes, with a progress
-  line every 25 alerts. Failed lookups are summarised on stderr too.
+- An existing file at `-out` is refused (a usage error, exit 2) unless `-overwrite` is
+  given. The check is made before any lookups.
+- Progress goes to stderr: `Enriching N alerts from FILE...` at the start, then
+  `25 of N alerts enriched...` every 25 alerts, with a line of dots above it, one for each request made
+  to deps.dev or OSV (terminal only; a lookup answered from the cache makes no dot). A
+  summary of `sca_status` counts follows when the run finishes. Failed lookups are summarised on stderr too.
 - Lookups are the point of the command, so there is no parse-only form. If lookups are
   off (`KOSPEX_DEPS_ENRICH=false`) and `-enrich` is not given, it exits 1 with:
 
@@ -235,14 +239,14 @@ anything runs.
   JSON, JSON that is not an object, or an object whose `package_name` is missing, null,
   empty or not a string, or whose `current_version` / `patched_version` is neither a
   string nor null, is an error naming the **1-based line number**, and
-  the partial output file is **deleted**, so a half-written file never looks complete.
-  The message ends `<out> was not written.` Exit code 1.
+  `-out` is **not written**: output goes to a temporary file that replaces `-out` only
+  when every line is done, so a half-written file never looks complete and a previous
+  result is kept. The message ends `<out> was not written.` Exit code 1.
 - **Same file refused.** `-out` equal to the input (checked through symlinks and hard
-  links) is refused before the input is opened or the output touched. An existing file at
-  `-out` that is not the input is overwritten.
+  links) is refused before the input is opened or the output touched, even with
+  `-overwrite`.
 - **Unreadable input or unwritable output** (missing directory, no permission) is an error
-  naming both paths, exit 1; any partial output is removed. A file the run did not truncate
-  is never deleted.
+  naming both paths, exit 1. `-out` is left as it was.
 
 ## Example
 
