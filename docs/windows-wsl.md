@@ -16,14 +16,24 @@ Native Windows, without WSL, is not tested or supported.
 1. **Install WSL2 with Ubuntu 24.04.** From PowerShell: `wsl --install -d Ubuntu-24.04`.
    kospex needs Python 3.12 or later. Ubuntu 24.04 ships 3.12. Ubuntu 22.04 ships
    3.10, which `pip install kospex` will refuse; use a newer Python from
-   [uv](https://docs.astral.sh/uv/), pyenv or the deadsnakes PPA if you have to
-   stay on 22.04.
-2. **Do everything from the WSL shell.** Install git, scc, Python and kospex inside
+   [uv](https://docs.astral.sh/uv/) or pyenv if you have to stay on 22.04.
+2. **Do everything from the WSL shell.** Install git, Python and kospex inside
    WSL, following [Getting started](getting-started) as for Linux. Don't mix a
    Windows Python or a Windows `scc.exe` with WSL paths.
-3. **Run `kospex init --create --verbose`** and keep the defaults: `~/kospex` and
+3. **Install scc inside WSL.** kospex uses it for file types and complexity
+   metrics. It's optional, but results are much better with it. The easiest
+   way is [Homebrew](https://brew.sh), which runs on Linux and so in WSL:
+
+   ```bash
+   brew install scc
+   ```
+
+   Without Homebrew, download the Linux release from
+   [boyter/scc](https://github.com/boyter/scc) and put `scc` on your `PATH`.
+   Check with `scc --version`.
+4. **Run `kospex init --create --verbose`** and keep the defaults: `~/kospex` and
    `~/code` in your WSL home.
-4. **Clone with `kgit clone` from inside WSL**, rather than cloning with Git for
+5. **Clone with `kgit clone` from inside WSL**, rather than cloning with Git for
    Windows into a Windows folder.
 
 To look at the clones from Windows, open `\\wsl$\Ubuntu-24.04\home\<you>\code` in
