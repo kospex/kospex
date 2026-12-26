@@ -206,4 +206,7 @@ cython_debug/
 !tests/**/*.csv
 
 # Vulnetix scanner output (SARIF, SBOM, VEX, reports) and local settings.
+# Vulnetix no longer being maintained. Vulnesis is the replacement.
 .vulnetix/
+# Vulnesis scanner output (SARIF, SBOM, VEX, reports) and local settings.
+.vulnesis/
