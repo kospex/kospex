@@ -32,6 +32,12 @@ We've tested on Ubuntu. You'll need:
 - homebrew (see instructions above)
 - If you're using GitHub only (organisations with the same credentials, or SAML/SSO), see the section below on using the GitHub CLI
 
+### Windows (WSL2)
+
+Run kospex inside WSL2 and follow the Linux steps from a WSL shell. Keep `~/kospex`
+and `~/code` in the Linux filesystem, not under `/mnt/c`. See
+[Running kospex on Windows (WSL2)](windows-wsl).
+
 ### Using the GitHub CLI, classic tokens and SAML
 
 You can configure the git CLI (which kospex wraps) using the GitHub CLI, `gh`.
