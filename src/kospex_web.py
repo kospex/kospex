@@ -224,6 +224,17 @@ def safe_scope_id(scope_id, placeholder="<scope>"):
     return placeholder
 
 
+# Above this many dependency files, /osi/ shows the file types and leaves the
+# individual files to a page per type: a row each made the page tens of MB.
+OSI_FILES_LISTED_MAX = 500
+
+
+def osi_lists_files(repo_id, file_count, limit=OSI_FILES_LISTED_MAX):
+    """Whether /osi/ lists the individual files itself: always for one repository,
+    otherwise only while the scope is small enough to render as a page."""
+    return bool(repo_id) or file_count <= limit
+
+
 def osi_fix_commands(scope_id, repo_id=None):
     """
     The /osi/ "To fix, run:" values: osi_cmd for the page's scope, and

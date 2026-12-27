@@ -152,7 +152,7 @@ Cargo.toml        cargo          44     11  no
   included, says "no": the table follows the rule behind the "files not analysed"
   count (`_NOT_A_SOURCE_KINDS`), so the two never disagree. Files matching no entry
   form one "unrecognised" row.
-- The "Individual Files" table does not change.
+- The "Individual Files" table does not change. *(Superseded by #577: see `changes/202612-osi-paged-files.md`.)*
 
 ### 2. `/dependencies/package/{scope}?ecosystem=npm&name=handlebars`
 

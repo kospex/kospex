@@ -866,11 +866,15 @@ def osi(request: Request, id: Optional[str] = None):
 
         file_number = len(deps)
         status = KospexUtils.repo_stats(deps, "committer_when")
+        # The counts above need every file; the page only renders them while few.
+        files_listed = KospexWeb.osi_lists_files(params.get("repo_id"), file_number)
 
         return templates.TemplateResponse(
             request, "osi.html",
             {
-                "data": deps,
+                "data": deps if files_listed else [],
+                "files_listed": files_listed,
+                "files_listed_max": KospexWeb.OSI_FILES_LISTED_MAX,
                 "file_number": file_number,
                 "id": id,
                 "file_types": dependency_file_types(deps),

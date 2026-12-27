@@ -287,6 +287,20 @@ kospex sca -save &lt;path to dependency file&gt;    # sync a single file</pre>
             </div>
 
             <!-- Individual Files -->
+            {% if not files_listed|default(true) %}
+            <div id="files_not_listed" class="bg-white border border-gray-200 rounded-lg shadow-sm">
+                <div class="p-6">
+                    <h2 class="text-2xl font-bold text-gray-900 mb-2">
+                        Individual Files
+                    </h2>
+                    <p class="text-gray-700">
+                        {{ file_number }} dependency files are too many to list on this page
+                        (over {{ files_listed_max }}), so they are not listed here. Open a
+                        single repository to see its files.
+                    </p>
+                </div>
+            </div>
+            {% else %}
             <div class="bg-white border border-gray-200 rounded-lg shadow-sm">
                 <div class="p-6">
                     <h2 class="text-2xl font-bold text-gray-900 mb-2">
@@ -439,6 +453,7 @@ kospex sca -save &lt;path to dependency file&gt;    # sync a single file</pre>
                     </div>
                 </div>
             </div>
+            {% endif %}
         </div>
 
         {% include '_footer_scripts.html' %} {% include

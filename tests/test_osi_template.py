@@ -276,3 +276,21 @@ def test_every_ecosystem_a_file_type_names_is_one_the_list_accepts():
 
     named = {e.package_type for e in REGISTRY if e.kind == Kind.PACKAGE and e.package_type}
     assert named and named <= set(kweb2.package_types())
+
+
+def test_files_not_listed_over_the_limit_keeps_summary_and_coverage():
+    html = _render({"files_listed": False, "files_listed_max": 500, "file_number": 14000,
+                    "file_types": [{"label": "package.json", "ecosystem": "npm", "files": 14000,
+                                    "repos": 3000, "parsed": "yes", "names": []}]})
+    assert 'id="files_not_listed"' in html
+    assert "14000 dependency files are too many to list" in html
+    assert 'id="myTable"' not in html
+    # Everything above the files card is still there
+    assert "Dependency File Summary" in html and "package.json" in html
+    assert 'id="coverage_details"' in html
+
+
+def test_files_listed_by_default_and_when_flagged():
+    for context in ({}, {"files_listed": True}):
+        html = _render(context)
+        assert 'id="myTable"' in html and 'id="files_not_listed"' not in html
