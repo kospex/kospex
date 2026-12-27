@@ -18,8 +18,27 @@ The format of this changelog is based on [Keep a Changelog](https://keepachangel
   reruns to the same filename now exits 2 until it passes `-overwrite`. `-out` may not
   be the input file.
 
+- **Breaking: `krunner file-metadata` needs a scope.** Give a `REPO_ID`, `-all`, `-org
+  ORG_KEY` or `-server SERVER`, as `krunner key-person` takes. With none it shows its
+  help and does nothing: it used to rebuild every repo, which takes hours on a large
+  estate. An org key or server given as the plain argument now gets a hint to use `-org`
+  or `-server`. A repo that fails, or whose clone has moved, is reported and skipped, the
+  run ends with how many were rebuilt, up to date and failed, and `-strict` exits non-zero
+  if any failed.
+
 ### Fixed
 
+- **`krunner file-metadata -force` now rebuilds.** The flag was never passed on, so a
+  repo whose HEAD and panopticas and scc versions were unchanged printed "up to date" and
+  was skipped. It also deleted the few rows stamped with the HEAD commit first, which the
+  rebuild does not need. `-force` now rebuilds every repo in scope. Each repo now says why
+  it was rebuilt, listing every reason that applies (`HEAD changed (a1b2c3d -> e4f5a6b);
+  panopticas version changed (0.0.19 -> 0.0.24)`), or what matched when it was skipped.
+  The same lines appear when `kgit` or `kospex` syncs a repo. The reason for a rebuild and
+  for a skip are both in `kospex.log` (a skip was not logged), and `krunner.log` gets the
+  scope, one line per repo and the totals, so an unattended run can be read afterwards. After upgrading
+  panopticas a plain `krunner file-metadata` is enough, as it rebuilds a repo whose
+  recorded version differs from the installed one.
 - **A failed `kospex sca -dependabot` run no longer removes the previous `-out` file.**
   It was emptied as the run started and deleted on any error, including Ctrl-C.
   `sca -out` now writes to a temporary file and replaces `-out` only on success.

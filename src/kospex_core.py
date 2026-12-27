@@ -88,13 +88,22 @@ def needs_metadata_rebuild(recorded, current, force=False):
     HEAD + installed tool versions. Returns ``(needs_rebuild, reason)`` — the
     reason names old -> new for a tool-version change so the caller can log an
     audit trail (the repos columns are point-in-time and keep no history).
+
+    Several things can have changed at once (HEAD moved after a panopticas
+    upgrade), so the reason lists every one that applies, separated by "; ". A
+    skip says what matched, so the rule can be read from the output.
     """
     if force:
         return True, "force requested"
     if not recorded.get("hash"):
         return True, "no prior file_metadata sync recorded"
+
+    def short(value):
+        return str(value)[:7] if value else value
+
+    reasons = []
     if recorded.get("hash") != current.get("hash"):
-        return True, f"HEAD changed ({recorded.get('hash')} -> {current.get('hash')})"
+        reasons.append(f"HEAD changed ({short(recorded.get('hash'))} -> {short(current.get('hash'))})")
     # Versions are compared as opaque strings, never parsed as semver — we only
     # care whether the tag changed, not ordering. This handles any format
     # (pre-release suffixes like "-alpha"/"rc1", build metadata, 0.0.0, etc.).
@@ -103,8 +112,12 @@ def needs_metadata_rebuild(recorded, current, force=False):
         key = f"{tool}_version"
         old, new = recorded.get(key), current.get(key)
         if old != new:
-            return True, f"{tool} version changed ({old} -> {new})"
-    return False, "up to date"
+            reasons.append(f"{tool} version changed ({old} -> {new})")
+    if reasons:
+        return True, "; ".join(reasons)
+    return False, (f"up to date: HEAD {short(current.get('hash'))}, "
+                   f"panopticas {current.get('panopticas_version')} and "
+                   f"scc {current.get('scc_version')} unchanged since the last rebuild")
 
 
 # Field separator for the commit log format. ASCII Unit Separator, because git
@@ -1340,9 +1353,11 @@ class Kospex:
         data_rows = []
 
         if not rebuild:
-            print(f"file_metadata up to date for {repo_id} ({reason})")
+            log.info(f"file_metadata skipped for {repo_id}: {reason}")
+            print(f"file_metadata for {repo_id}: {reason}")
         else:
             log.info(f"file_metadata rebuild for {repo_id}: {reason}")
+            print(f"Rebuilding file_metadata for {repo_id}: {reason}")
             # scc wont' analyse everything, so we need to do a file find for items not analysed
             # files = self.git.get_repo_files(skip_last_commit=skip_last_commit)
             start = time.perf_counter()

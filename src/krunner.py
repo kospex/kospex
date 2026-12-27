@@ -258,44 +258,111 @@ def repos(file, request_id):
     console.print(f"Total repos: {count}")
 
 
+def _scope_options(f):
+    """REPO_ID | -all | -org ORG_KEY | -server SERVER, as `kospex rebuild` takes."""
+    f = click.option("-server", default=None, help="Every repo on a git server, e.g. github.com")(f)
+    f = click.option("-org", "org_key", default=None,
+                     help="Every repo in an ORG_KEY, e.g. github.com~kospex")(f)
+    f = click.option("-all", "all_repos", is_flag=True, default=False,
+                     help="Every repo in the DB.")(f)
+    f = click.argument("repo_id", required=False, type=click.STRING)(f)
+    return f
+
+
+def _resolve_people_scope(repo_id, all_repos, org_key, server):
+    """The repos in scope, or a UsageError that says what to do instead."""
+    try:
+        repos = KospexRebuild.resolve_scope(kospex.kospex_query, repo_id=repo_id,
+                                            all_repos=all_repos, org_key=org_key,
+                                            server=server)
+    except ValueError as e:
+        raise click.UsageError(str(e))
+    if repos:
+        return repos
+    if repo_id:
+        # The old command took a server or org positionally; say how to now.
+        if KospexUtils.parse_org_key(repo_id):
+            raise click.UsageError(
+                f"'{repo_id}' is not a repo_id in the kospex DB. For an org use -org {repo_id}")
+        if "~" not in repo_id:
+            raise click.UsageError(
+                f"'{repo_id}' is not a repo_id in the kospex DB. For a server use -server {repo_id}")
+        raise click.UsageError(f"'{repo_id}' is not a repo_id in the kospex DB.")
+    scope = "-all" if all_repos else f"-org {org_key}" if org_key else f"-server {server}"
+    raise click.UsageError(f"No repos in scope for {scope}.")
+
+
 @cli.command("file-metadata")
+@_scope_options
 @click.option(
     "-force",
     is_flag=True,
     default=False,
-    help="Force a refresh of metadata for repo. (Default: False)",
+    help="Rebuild even when the HEAD commit and the panopticas and scc versions "
+         "are unchanged since the last rebuild. (Default: False)",
 )
-@click.argument("request_id", required=False, type=click.STRING)
-def file_metadata(force, request_id):
+@click.option(
+    "-strict", is_flag=True, default=False, help="Exit non-zero if any repo errored. (Default: False)"
+)
+@click.pass_context
+def file_metadata(ctx, repo_id, all_repos, org_key, server, force, strict):
     """
-    Update the file metadata for the in-scope repos.
+    Rebuild the file metadata (language, tags, size, complexity) for each repo in scope.
+
+    Give exactly one scope: a REPO_ID, -all, -org ORG_KEY or -server SERVER. With
+    none, this help is shown and nothing runs: on a large estate -all takes hours.
+
+    A repo is rebuilt only when its HEAD commit, or the installed panopticas or
+    scc version, differs from the last rebuild. Run it after upgrading panopticas
+    to tag the files it newly recognises. -force rebuilds regardless.
+
+    Reads each repo's clone on disk, so a clone that has moved is reported and
+    skipped. A repo that fails does not stop the others.
     """
-    repos = get_repos(request_id)
-    # params = KospexWeb.get_id_params(id)
-    # repos = kospex.kospex_query.get_repos(**params)
+    if not (repo_id or all_repos or org_key or server):
+        click.echo(ctx.get_help())
+        ctx.exit(2)
+
+    repos = _resolve_people_scope(repo_id, all_repos, org_key, server)
+    errors = KrunnerUtils.RunErrors(logger=log, console=console)
+    rebuilt = up_to_date = 0
+
+    # Written for a run nobody watches. The reason each repo was rebuilt or
+    # skipped is in kospex.log (Kospex.file_metadata); failures are in this log
+    # through RunErrors.
+    scope = repo_id or ("-all" if all_repos else f"-org {org_key}" if org_key else f"-server {server}")
+    log.info("file-metadata starting: %d repos, %s%s", len(repos), scope, ", force" if force else "")
+
     for r in repos:
-        console.log(f"{r['_repo_id']}\t{r['file_path']}")
-        repo_id = r["_repo_id"]
-        current_hash = KospexUtils.get_git_hash(r["file_path"])
-        console.log(f"Current hash: {current_hash}")
+        repo = r["_repo_id"]
+        path = r["file_path"]
+        console.log(f"{repo}\t{path}")
+        if not path or not os.path.isdir(path):
+            errors.add(KrunnerUtils.MISSING_CLONE, repo, f"no local clone at {path}")
+            continue
+        try:
+            files = kospex.file_metadata(path, force=force)
+        except Exception as exc:  # one bad repo must not stop the rest
+            errors.add(type(exc).__name__, repo, f"could not rebuild file metadata ({exc})")
+            continue
+        # file_metadata() returns no rows for a repo it skipped as up to date.
+        if files:
+            rebuilt += 1
+            log.info("file-metadata %s: rebuilt, %d files", repo, len(files))
+            console.log(f"Metadata collected for # of Files: {len(files)}")
+        else:
+            up_to_date += 1
+            log.info("file-metadata %s: up to date", repo)
 
-        # Check to see if we have already got metadata for this repo and hash
-        sql = f"""SELECT hash, _repo_id FROM {KospexSchema.TBL_FILE_METADATA}
-        WHERE _repo_id = ? AND hash = ?"""
-        row = kospex.kospex_db.execute(sql, [repo_id, current_hash]).fetchone()
-        print(row)
+    summary = f"{rebuilt} rebuilt, {up_to_date} up to date, {len(errors)} failed of {len(repos)} repos"
+    log.info("file-metadata: %s", summary)
+    console.print(f"\n{summary}\n")
+    if error_summary := errors.summary_table():
+        console.print(error_summary)
+        console.print()
 
-        if force and row:
-            console.log(
-                f"Force update metadata for repo {repo_id} and hash {current_hash}",
-                style="dark_orange",
-            )
-            sql = f"""DELETE FROM {KospexSchema.TBL_FILE_METADATA}
-            WHERE _repo_id = ? AND hash = ?"""
-            row = kospex.kospex_db.execute(sql, [repo_id, current_hash]).fetchone()
-
-        files = kospex.file_metadata(r["file_path"])
-        console.log(f"Metadata collected for # of Files: {len(files)}")
+    if strict and errors:
+        sys.exit(1)
 
 
 @cli.command("branches")
@@ -595,17 +662,6 @@ def repo_size(save, csv, request_id, verbose, top, heavy_ratio):
         KrunnerUtils.write_dict_to_csv(filename, results)
 
 
-def _scope_options(f):
-    """REPO_ID | -all | -org ORG_KEY | -server SERVER, as `kospex rebuild` takes."""
-    f = click.option("-server", default=None, help="Every repo on a git server, e.g. github.com")(f)
-    f = click.option("-org", "org_key", default=None,
-                     help="Every repo in an ORG_KEY, e.g. github.com~kospex")(f)
-    f = click.option("-all", "all_repos", is_flag=True, default=False,
-                     help="Every repo in the DB.")(f)
-    f = click.argument("repo_id", required=False, type=click.STRING)(f)
-    return f
-
-
 def _output_options(f):
     """-out FILENAME [-overwrite] | -stdout, and -raw, shared by key-person and bus-factor."""
     f = click.option("-raw", is_flag=True, default=False,
@@ -632,29 +688,6 @@ def _check_output_options(out_file, overwrite, to_stdout, raw):
         raise click.UsageError("-raw only applies to the CSV: add -out FILENAME or -stdout.")
     if out_file and os.path.exists(out_file) and not overwrite:
         raise click.UsageError(f"{out_file} already exists. Add -overwrite to replace it.")
-
-
-def _resolve_people_scope(repo_id, all_repos, org_key, server):
-    """The repos in scope, or a UsageError that says what to do instead."""
-    try:
-        repos = KospexRebuild.resolve_scope(kospex.kospex_query, repo_id=repo_id,
-                                            all_repos=all_repos, org_key=org_key,
-                                            server=server)
-    except ValueError as e:
-        raise click.UsageError(str(e))
-    if repos:
-        return repos
-    if repo_id:
-        # The old command took a server or org positionally; say how to now.
-        if KospexUtils.parse_org_key(repo_id):
-            raise click.UsageError(
-                f"'{repo_id}' is not a repo_id in the kospex DB. For an org use -org {repo_id}")
-        if "~" not in repo_id:
-            raise click.UsageError(
-                f"'{repo_id}' is not a repo_id in the kospex DB. For a server use -server {repo_id}")
-        raise click.UsageError(f"'{repo_id}' is not a repo_id in the kospex DB.")
-    scope = "-all" if all_repos else f"-org {org_key}" if org_key else f"-server {server}"
-    raise click.UsageError(f"No repos in scope for {scope}.")
 
 
 def _generated_at():
