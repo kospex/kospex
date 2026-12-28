@@ -11,6 +11,12 @@ NOT_A_SOURCE_KINDS = {"sca_config", "lockfile"}
 _UNRECOGNISED_LABEL = "Unrecognised files"
 
 
+def type_label(provider):
+    """The type label dependency_file_types() groups a path under."""
+    entry = classify(provider or "").extractor
+    return entry.label if entry else _UNRECOGNISED_LABEL
+
+
 def dependency_file_types(files):
     """Group /osi/ dependency files by the registry entry classify() returns,
     so every *.csproj is one row whatever it is called.

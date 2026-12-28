@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote, urlencode
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.exception_handlers import (
     http_exception_handler,
     request_validation_exception_handler,
@@ -38,7 +38,7 @@ import kospex_stats as KospexStats
 import kospex_utils as KospexUtils
 import kospex_web as KospexWeb
 from kospex.dependencies.file_types import dependency_file_types
-from kospex import package_summary
+from kospex import osi_files, package_summary
 from kospex.extractors.registry import package_types
 from krunner_utils import spreadsheet_safe
 from kospex import developers_view, key_person_view
@@ -209,7 +209,8 @@ templates.env.globals.update(package_url=package_summary.package_url,
                              summary_url=package_summary.summary_url,
                              search_url=package_summary.search_url,
                              row_package_name=package_summary.row_package_name,
-                             package_types=package_types)
+                             package_types=package_types,
+                             osi_files_url=osi_files.osi_files_url)
 
 # Initialize services
 help_service = HelpService()
@@ -840,10 +841,35 @@ def bubble_treemap(request: Request, id: str):
 
 @app.get("/osi/", response_class=HTMLResponse)
 @app.get("/osi/{id}", response_class=HTMLResponse)
-def osi(request: Request, id: Optional[str] = None):
-    """Functions around an Open Source Inventory"""
+def osi(
+    request: Request, id: Optional[str] = None,
+    file_type: Optional[str] = Query(None, alias="type"), filename: Optional[str] = None,
+    q: Optional[str] = None, sort: Optional[str] = None, order: Optional[str] = None,
+    page: str = "1", download: Optional[str] = None,
+):
+    """Functions around an Open Source Inventory. With `type` or `filename`, the
+    files of one file type or name: filtered by `q`, sorted, paged, or all as CSV."""
     try:
         logger.info(f"OSI page requested with id: {id}")
+
+        files_mode = bool(file_type or filename)
+        sort = sort or osi_files.DEFAULT_SORT
+        if files_mode:
+            # Options are checked before anything is read.
+            if sort not in osi_files.FILE_SORTS:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"sort must be one of {', '.join(osi_files.FILE_SORTS)}.")
+            if order not in (None, "", "asc", "desc"):
+                raise HTTPException(status_code=400, detail="order must be asc or desc.")
+            try:
+                page_number = int(str(page))
+            except ValueError:
+                page_number = 0
+            if page_number < 1:
+                raise HTTPException(status_code=400, detail="page must be a number from 1.")
+        elif download:
+            raise HTTPException(status_code=400, detail="Choose a file type to download.")
 
         params = KospexWeb.get_id_params(id)
         _require_known_scope(params, id)
@@ -859,6 +885,11 @@ def osi(request: Request, id: Optional[str] = None):
             file["status"] = KospexUtils.development_status(file.get("days_ago"))
 
         extracted_keys = KospexQuery().extracted_dependency_file_keys(request_id=params)
+        # With a type or name, the status, the counts and the coverage describe that
+        # type or name alone, not the whole scope. The text filter `q` only narrows
+        # the rows listed, so it does not change them.
+        if files_mode:
+            deps = osi_files.files_of(deps, file_type, filename)
         deps, commentary = KospexWeb.osi_extraction_view(deps, extracted_keys)
         # Shown above the collapsed coverage details, so a gap is visible
         # without expanding them. Same warning as /dependencies/.
@@ -869,10 +900,28 @@ def osi(request: Request, id: Optional[str] = None):
         # The counts above need every file; the page only renders them while few.
         files_listed = KospexWeb.osi_lists_files(params.get("repo_id"), file_number)
 
+        files_view = None
+        if files_mode:
+            chosen = osi_files.sorted_files(
+                osi_files.files_of(deps, None, None, q), sort, order or None)
+            if download:
+                return download_csv_fastapi(
+                    [{key: spreadsheet_safe(value) for key, value in row.items()}
+                     for row in osi_files.csv_rows(chosen)],
+                    "osi_files.csv", fieldnames=osi_files.CSV_FIELDS)
+            files_view = {
+                "type": file_type, "filename": filename, "q": (q or "").strip(),
+                "sort": sort, "order": order or osi_files.default_order(sort),
+                "default_order": osi_files.default_order(sort),
+                "paged": osi_files.page_of(chosen, page_number),
+            }
+            files_listed = True
+
         return templates.TemplateResponse(
             request, "osi.html",
             {
-                "data": deps if files_listed else [],
+                "data": files_view["paged"]["rows"] if files_view else (deps if files_listed else []),
+                "files_view": files_view,
                 "files_listed": files_listed,
                 "files_listed_max": KospexWeb.OSI_FILES_LISTED_MAX,
                 "file_number": file_number,

@@ -294,3 +294,68 @@ def test_files_listed_by_default_and_when_flagged():
     for context in ({}, {"files_listed": True}):
         html = _render(context)
         assert 'id="myTable"' in html and 'id="files_not_listed"' not in html
+
+
+def _files_view(**over):
+    rows = [{"_repo_id": "s~o~r", "_git_repo": "r", "Provider": "package.json",
+             "committer_when": "2026-01-01", "status": "Active", "days_ago": 3, "extracted": True}]
+    view = {"type": "package.json", "filename": None, "q": "", "sort": "days_ago", "order": "asc",
+            "default_order": "asc",
+            "paged": {"rows": rows, "page": 2, "pages": 3, "total": 250, "first": 101, "last": 101}}
+    view.update(over)
+    return view
+
+
+def test_summary_links_each_type_and_name_to_its_files():
+    html = _render({"id": "s~o~r", "file_types": [
+        {"label": "package.json", "ecosystem": "npm", "files": 3, "repos": 2, "parsed": "yes",
+         "names": [{"name": "package.json", "files": 3, "repos": 2}]}]})
+    assert 'href="/osi/s~o~r?type=package.json"' in html
+    assert 'href="/osi/s~o~r?type=package.json&amp;filename=package.json"' in html
+    assert ">view files<" in html
+
+
+def test_files_view_pages_sorts_and_filters_on_the_server():
+    view = _files_view()
+    html = _render({"id": "s~o~r", "files_view": view, "data": view["paged"]["rows"],
+                    "files_listed": True, "file_number": 250})
+    assert 'id="files_scope"' in html and "250 Files" in html
+    assert "Individual Files for Type" in html and 'id="files_type"' in html
+    assert 'id="filter_banner"' in html and "Showing dependencies for Type" in html
+    assert 'id="all_types"' in html and "Show all files" in html and 'href="/osi/s~o~r"' in html
+    # The ecosystem summary is not about this one type, so it is not on the page
+    assert 'id="dep_summary"' not in html and "Dependency File Summary" not in html
+    assert 'id="previous_page"' in html and 'id="next_page"' in html
+    assert "page=1" not in html          # page 1 is the default and is dropped
+    assert "page=3" in html
+    assert 'id="sort_repo"' in html and 'id="download_csv"' in html and "download=true" in html
+    assert 'name="q"' in html
+    # The browser does not page a list the server already paged
+    assert '$("#myTable").DataTable' not in html
+    assert '$("#dep_summary").DataTable' not in html
+
+
+def test_files_view_with_no_match_says_so():
+    view = _files_view(paged={"rows": [], "page": 1, "pages": 1, "total": 0, "first": 0, "last": 0})
+    html = _render({"id": None, "files_view": view, "data": [], "files_listed": True})
+    assert 'id="no_matches"' in html and 'id="next_page"' not in html
+
+
+def test_plain_page_still_uses_the_browser_table():
+    html = _render({})
+    assert '$("#myTable").DataTable' in html and 'id="files_scope"' not in html
+    assert 'id="dep_summary"' in html and '$("#dep_summary").DataTable' in html
+    assert "Individual Files for" not in html and 'id="filter_banner"' not in html
+    assert 'id="sort_repo"' not in html
+
+
+def test_filtered_view_says_the_fix_command_scans_the_whole_scope():
+    view = _files_view()
+    html = _render({"id": "s~o~r", "files_view": view, "data": view["paged"]["rows"],
+                    "files_listed": True, "file_number": 250,
+                    "commentary": {"no_parser": {}, "not_a_source": {}, "not_scanned": 3},
+                    "osi_cmd": "krunner osi s~o~r", "repo_dir": "$KOSPEX_CODE/s/o/r"})
+    assert 'id="fix_scope_note"' in html and "not only the" in html and "package.json" in html
+    plain = _render({"commentary": {"no_parser": {}, "not_a_source": {}, "not_scanned": 3},
+                     "osi_cmd": "krunner osi -all", "repo_dir": "x"})
+    assert 'id="not_scanned_line"' in plain and 'id="fix_scope_note"' not in plain
