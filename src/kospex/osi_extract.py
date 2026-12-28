@@ -16,11 +16,12 @@ parsed to nothing. Here it becomes a `parse_error` outcome. That is #148.
 """
 import os
 
+from kospex.dependencies.file_types import type_label
 from kospex.extractors.registry import classify
 from kospex.osi_outcomes import PARSE_ERROR, classify_outcome
 
 
-def extract_repo(repo_id, kospex_query, kdeps, echo=None):
+def extract_repo(repo_id, kospex_query, kdeps, echo=None, file_type=None):
     """Parse every dependency file in `repo_id`.
 
     Returns `(rows, outcomes)`:
@@ -36,6 +37,10 @@ def extract_repo(repo_id, kospex_query, kdeps, echo=None):
     batch as one unit, because `save_dependencies` stamps `last_checked` on every
     row it writes and never calls deps.dev -- splitting them would advance the
     timestamp over rows whose advisory data was never refreshed.
+
+    `file_type` limits the pass to one type label (see type_label()). Files of other
+    types are neither parsed nor reported, so their outcomes are absent from the
+    result and the caller must not treat it as the repository's whole record.
     """
     # Local import: krunner imports this module, and extract_dependency_file lives
     # in krunner. Importing at module level would cycle.
@@ -52,6 +57,8 @@ def extract_repo(repo_id, kospex_query, kdeps, echo=None):
 
     for f in files:
         provider = f["Provider"]
+        if file_type is not None and type_label(provider) != file_type:
+            continue
         classification = classify(provider)
 
         # Nothing to parse: unsupported, unclassified or not a manifest at all.
