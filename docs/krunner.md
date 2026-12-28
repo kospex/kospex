@@ -50,10 +50,13 @@ one type not yet scanned and you do not want to scan the rest again:
 
 ```bash
 krunner osi -all -type go.mod
-krunner osi GIT_SERVER~ORG -type "requirements files"
+krunner osi -all -type 'requirements files'
+krunner osi GIT_SERVER~ORG -type '*.csproj'
 ```
 
-The case of the label does not matter, and an unknown one lists the valid labels.
+Quote the label. Many hold spaces, a `*` or brackets (`'build.gradle(.kts)'`) that the
+shell would otherwise act on; single quotes are safest. The case of the label does not
+matter, and an unknown one lists the valid labels.
 Files of other types are not read and their saved rows are left as they are. A repo
 that has been examined keeps its record for the other types and its examined time, so
 `-next` still treats it as only partly scanned; a repo never examined gets no record.

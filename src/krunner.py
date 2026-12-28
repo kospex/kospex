@@ -1241,8 +1241,8 @@ def _echo_staleness_bound(batch_size, request_id):
               help="Look packages up on deps.dev, or only parse and save them. "
                    "Overrides KOSPEX_DEPS_ENRICH (default: enrich).")
 @click.option("-type", "file_type", type=click.STRING, default=None,
-              help="Scan only one file type, by the label /osi/ shows (go.mod, "
-                   "package.json, 'requirements files'). Not with -next.")
+              help="Scan only one file type, by the label /osi/ shows. Quote the "
+                   "label (see the examples above). Not with -next.")
 # @click.option('-save', is_flag=True, default=False, help="Save to kospex DB. (Default: False)")
 # @click.option('-verbose', is_flag=True, default=False, help="Verbose output. (Default: False)")
 @click.argument("request_id", required=False, type=click.STRING)
@@ -1253,6 +1253,14 @@ def osi(all, next_, write_csv, max_seconds, enrich, file_type, request_id):
     display the results
 
     A request_id can be GIT_SERVER, GIT_SERVER~ORG, GIT_SERVER~ORG~REPO
+
+    -type scans one file type, by the label the /osi/ summary shows. Quote the
+    label: many hold spaces, a * or brackets that the shell acts on. Case is ignored.
+
+    \b
+      krunner osi -all -type go.mod
+      krunner osi -all -type 'requirements files'
+      krunner osi GIT_SERVER~ORG -type '*.csproj'
 
     With -no-enrich, or KOSPEX_DEPS_ENRICH=false, nothing is looked up: rows
     are saved as not checked, except that rows already looked up at the same

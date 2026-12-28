@@ -221,3 +221,17 @@ def test_a_scoped_typed_run_names_its_export_for_scope_and_type(estate):
     assert result.exit_code == 0, result.output
     typed = AssessmentTypes.get_assessments_path(AssessmentTypes.OSI, f"{A}-package-json")
     assert typed.exists() and "left-pad" in typed.read_text()
+
+
+def test_the_help_says_to_quote_the_label_and_shows_examples():
+    """Many labels hold spaces, a `*` or brackets the shell would act on."""
+    import krunner
+    importlib.reload(krunner)
+    result = CliRunner().invoke(krunner.cli, ["osi", "--help"],
+                                terminal_width=200, max_content_width=200)
+
+    assert result.exit_code == 0
+    assert "Quote the label" in result.output
+    assert "-type go.mod" in result.output
+    assert "-type 'requirements files'" in result.output
+    assert "-type '*.csproj'" in result.output
