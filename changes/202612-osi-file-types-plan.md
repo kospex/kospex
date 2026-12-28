@@ -18,7 +18,7 @@
 
 - Work in a worktree; run tests with `PYTHONPATH=$PWD/src pytest`.
 - No database migration, no new query, no new dependency.
-- The "Individual Files" table does not change.
+- The "Individual Files" table does not change. *(Superseded by #577: above 500 files it is no longer rendered on `/osi/`; see `changes/202612-osi-paged-files.md`.)*
 - File names are untrusted: rely on template autoescaping, never `|safe`.
 - Every `REGISTRY` entry has a display label, enforced by a test.
 - Scan config and lockfiles say "not a package source"; every other unparsed type, Dockerfile and runtime version files included, says "no" (the rule behind the "files not analysed" count, `_NOT_A_SOURCE_KINDS`). Files matching no entry form one "unrecognised" row. (Amended after review: the plan first said all non-package kinds.)

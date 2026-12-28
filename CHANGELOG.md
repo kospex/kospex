@@ -13,6 +13,14 @@ The format of this changelog is based on [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **`/osi/` no longer lists every dependency file on a large estate.** Above 500 files
+  the Individual Files table is replaced by a note; the status counts, coverage and the
+  file type summary are unchanged, and a single repository still lists its files. Each
+  file type in the summary has a "view files" link, and each file name inside it links to
+  `/osi/{id}?type=...&filename=...`: that type's files, filtered, sorted and 100 to a page,
+  with a CSV of the whole view. On that view the status counts, file count and coverage are
+  for the type alone, and the summary is not shown ([#577](https://github.com/kospex/kospex/issues/577)).
+
 - **Breaking: `kospex sca -out` no longer replaces an existing file unless you add
   `-overwrite`.** This applies to a dependency file and to `-dependabot`. A script that
   reruns to the same filename now exits 2 until it passes `-overwrite`. `-out` may not
