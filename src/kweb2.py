@@ -900,6 +900,8 @@ def osi(
         # The counts above need every file; the page only renders them while few.
         files_listed = KospexWeb.osi_lists_files(params.get("repo_id"), file_number)
 
+        # The type `krunner osi -type` is given to scan what this view shows.
+        fix_type = KospexWeb.osi_fix_type(file_type, filename) if files_mode else None
         files_view = None
         if files_mode:
             chosen = osi_files.sorted_files(
@@ -930,7 +932,8 @@ def osi(
                 "status": status,
                 "commentary": commentary,
                 "unsupported": unsupported,
-                **KospexWeb.osi_fix_commands(id, params.get("repo_id")),
+                **KospexWeb.osi_fix_commands(id, params.get("repo_id"), fix_type),
+                "fix_type": fix_type,
                 **KospexWeb.scope_context(params, "Open Source Inventory"),
                 "status_days": {"active": KospexUtils.DEV_STATUS_ACTIVE_DAYS,
                                 "aging": KospexUtils.DEV_STATUS_AGING_DAYS,

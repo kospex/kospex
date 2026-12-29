@@ -239,11 +239,13 @@
                     </script>
                     <div id="fix_details" class="mt-2 hidden">
                         <p class="font-medium text-gray-700">To fix, run:</p>
-                        {% if files_view %}
+                        {% if files_view and fix_type %}
                         <p id="fix_scope_note" class="mt-1 text-sm text-gray-600">
-                            This scans every supported dependency file in {% if id %}this scope{% else %}the whole estate{% endif %}, not only the
-                            {% if files_view.type %}{{ files_view.type }}{% else %}{{ files_view.filename }}{% endif %} files shown here.
-                            It cannot be limited to one file type yet (<a href="https://github.com/kospex/kospex/issues/578" class="{{ link }}">#578</a>).
+                            {% if files_view.type %}
+                            This scans only the files of type {{ fix_type }} in {% if id %}this scope{% else %}the whole estate{% endif %}.
+                            {% else %}
+                            This scans every file of type {{ fix_type }} in {% if id %}this scope{% else %}the whole estate{% endif %}, not only those named {{ files_view.filename }}.
+                            {% endif %}
                         </p>
                         {% endif %}
                         <pre id="not_scanned_fix" class="mt-1 p-2 bg-white border border-gray-200 rounded font-mono text-xs overflow-x-auto">{{ osi_cmd }}    # sync all supported dependencies
