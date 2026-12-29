@@ -235,3 +235,16 @@ def test_the_help_says_to_quote_the_label_and_shows_examples():
     assert "-type go.mod" in result.output
     assert "-type 'requirements files'" in result.output
     assert "-type '*.csproj'" in result.output
+
+
+def test_no_two_file_type_labels_share_an_export_name():
+    """The export name keeps only letters and digits of the label, so two labels that
+    differ only in punctuation (`*.csproj`, `csproj`) would write one file. This fails
+    the day a label is added that collides with another."""
+    import krunner
+    importlib.reload(krunner)
+    names = {}
+    for label in known_type_labels():
+        names.setdefault(krunner._osi_export_scope("all", label), []).append(label)
+
+    assert {name: labels for name, labels in names.items() if len(labels) > 1} == {}

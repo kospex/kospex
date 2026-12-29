@@ -23,7 +23,7 @@ the same rule the web page uses, so the CLI and the page agree on what a type is
 | Saved rows of other files | `save_dependencies` demotes per repo and file path, so only the chosen type's rows change. No code was needed; a test pins it. |
 | The extraction record | `record_outcome` replaces a repo's whole per-file map, so a typed run merges: it keeps entries of other types, drops the chosen type's old entries (a file may have gone) and adds the new ones. |
 | `-next` ordering | The merge keeps the repo's examined time, so a partly scanned repo is not read as current. A repo never examined gets no record. |
-| The full export | The CSV scope becomes `<scope>-<type>` (`OSI-all-go-mod.csv`), so `-all -type go.mod` cannot overwrite `OSI-all.csv`. |
+| The full export | The CSV scope becomes `<scope>-<slug>`, where the slug is the label with each run of characters other than letters and digits turned into one `-` and the ends trimmed (`go.mod` is `go-mod`, `*.csproj` is `csproj`, `requirements files` is `requirements-files`), so `-all -type go.mod` writes `OSI-all-go-mod.csv` and cannot overwrite `OSI-all.csv`. The slug drops punctuation, so two labels could in principle share a name; a test fails if one ever does. |
 | The queue | `-type` with `-next` is refused; the queue works whole repositories. |
 
 ## Not in this change
