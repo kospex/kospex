@@ -26,15 +26,25 @@ the same rule the web page uses, so the CLI and the page agree on what a type is
 | The full export | The CSV scope becomes `<scope>-<slug>`, where the slug is the label with each run of characters other than letters and digits turned into one `-` and the ends trimmed (`go.mod` is `go-mod`, `*.csproj` is `csproj`, `requirements files` is `requirements-files`), so `-all -type go.mod` writes `OSI-all-go-mod.csv` and cannot overwrite `OSI-all.csv`. The slug drops punctuation, so two labels could in principle share a name; a test fails if one ever does. |
 | The queue | `-type` with `-next` is refused; the queue works whole repositories. |
 
-## Not in this change
+## The `/osi/` "show how" command
 
-The `/osi/` "not yet scanned ... show how" note still says the command cannot be limited
-to a type. Showing `krunner osi <scope> -type '<type>'` there, quoted for the shell, is
-a follow-on once this is released.
+A filtered `/osi/` view (`?type=` or `?filename=`) counts only that type's files as not yet
+scanned, so its "show how" gives `krunner osi <scope> -type '<type>'`.
+
+- `osi_fix_type(type, filename)` picks the type: the view's own, or the type a file name
+  belongs to. It is only ever a label `known_type_labels()` lists, because the query string
+  supplies it and the command is pasted into a shell. Anything else, and the catch-all
+  "Unrecognised files" (nothing to scan), gives no `-type`, and no note.
+- `osi_fix_commands(..., file_type)` appends `-type <label>` quoted with `shlex.quote`:
+  `go.mod` stays bare, `requirements files` and `*.csproj` are quoted.
+- The note reads "This scans only the files of type X in this scope", or for a file-name
+  view "This scans every file of type X in this scope, not only those named Y".
+- The unfiltered page is unchanged.
 
 ## Files
 
 - `src/krunner.py`: the option, its checks, the merge, the export name.
 - `src/kospex/osi_extract.py`: `extract_repo(..., file_type=)`.
 - `src/kospex/dependencies/file_types.py`: `known_type_labels()`.
-- `tests/test_osi_type_option.py`, `docs/krunner.md`, `CHANGELOG.md`.
+- `src/kospex_web.py`, `src/kweb2.py`, `src/templates/osi.html`: the "show how" command.
+- `tests/test_osi_type_option.py`, `tests/test_osi_template.py`, `docs/krunner.md`, `CHANGELOG.md`.

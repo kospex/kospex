@@ -349,13 +349,54 @@ def test_plain_page_still_uses_the_browser_table():
     assert 'id="sort_repo"' not in html
 
 
-def test_filtered_view_says_the_fix_command_scans_the_whole_scope():
+def test_filtered_view_says_the_fix_command_scans_only_that_type():
     view = _files_view()
     html = _render({"id": "s~o~r", "files_view": view, "data": view["paged"]["rows"],
-                    "files_listed": True, "file_number": 250,
+                    "files_listed": True, "file_number": 250, "fix_type": "package.json",
                     "commentary": {"no_parser": {}, "not_a_source": {}, "not_scanned": 3},
-                    "osi_cmd": "krunner osi s~o~r", "repo_dir": "$KOSPEX_CODE/s/o/r"})
-    assert 'id="fix_scope_note"' in html and "not only the" in html and "package.json" in html
+                    "osi_cmd": "krunner osi s~o~r -type package.json",
+                    "repo_dir": "$KOSPEX_CODE/s/o/r"})
+    assert 'id="fix_scope_note"' in html and "scans only the files of type package.json" in html
+    assert "krunner osi s~o~r -type package.json" in html
+    # The command can be limited to a type now, so the old caveat must be gone.
+    assert "cannot be limited" not in html and "#578" not in html
     plain = _render({"commentary": {"no_parser": {}, "not_a_source": {}, "not_scanned": 3},
                      "osi_cmd": "krunner osi -all", "repo_dir": "x"})
     assert 'id="not_scanned_line"' in plain and 'id="fix_scope_note"' not in plain
+
+
+def test_a_filename_view_says_the_command_covers_the_whole_type():
+    view = _files_view(type=None, filename="requirements-dev.txt")
+    html = _render({"id": "s~o~r", "files_view": view, "data": view["paged"]["rows"],
+                    "files_listed": True, "file_number": 250, "fix_type": "requirements files",
+                    "commentary": {"no_parser": {}, "not_a_source": {}, "not_scanned": 3},
+                    "osi_cmd": "krunner osi s~o~r -type 'requirements files'",
+                    "repo_dir": "$KOSPEX_CODE/s/o/r"})
+    assert "scans every file of type requirements files" in html
+    assert "not only those named requirements-dev.txt" in html
+
+
+def test_fix_commands_add_a_quoted_type():
+    import kospex_web as KospexWeb
+    assert KospexWeb.osi_fix_commands(None, file_type="go.mod")["osi_cmd"] == \
+        "krunner osi -all -type go.mod"
+    assert KospexWeb.osi_fix_commands("github.com~androidx", file_type="requirements files")[
+        "osi_cmd"] == "krunner osi github.com~androidx -type 'requirements files'"
+    assert KospexWeb.osi_fix_commands("s~o~r", "s~o~r", file_type="*.csproj")["osi_cmd"] == \
+        "krunner osi s~o~r -type '*.csproj'"
+    assert KospexWeb.osi_fix_commands("s~o~r", file_type="build.gradle(.kts)")["osi_cmd"] == \
+        "krunner osi s~o~r -type 'build.gradle(.kts)'"
+
+
+def test_fix_type_is_only_ever_a_label_kospex_knows():
+    # CWE-77: type and filename come from the query string and the result is pasted
+    # into a shell, so anything that is not a known label gives no type at all.
+    import kospex_web as KospexWeb
+    assert KospexWeb.osi_fix_type("go.mod", None) == "go.mod"
+    assert KospexWeb.osi_fix_type(None, "go.mod") == "go.mod"
+    assert KospexWeb.osi_fix_type(None, "requirements-dev.txt") == "requirements files"
+    assert KospexWeb.osi_fix_type(None, None) is None
+    for bad in ("$(id)", "go.mod; id", "`id`", "go.mdo"):
+        assert KospexWeb.osi_fix_type(bad, None) is None, bad
+    # A name no extractor claims is the catch-all type, which is not scannable.
+    assert KospexWeb.osi_fix_type(None, "notes.txt") is None

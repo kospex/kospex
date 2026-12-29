@@ -5,7 +5,7 @@ import re
 import shlex
 import kospex_schema as KospexSchema
 import kospex_utils as KospexUtils
-from kospex.dependencies.file_types import NOT_A_SOURCE_KINDS
+from kospex.dependencies.file_types import NOT_A_SOURCE_KINDS, known_type_labels, type_label
 from kospex.extractors.registry import classify
 
 # Friendly labels for the classify() kinds shown in the /osi/ commentary.
@@ -235,21 +235,35 @@ def osi_lists_files(repo_id, file_count, limit=OSI_FILES_LISTED_MAX):
     return bool(repo_id) or file_count <= limit
 
 
-def osi_fix_commands(scope_id, repo_id=None):
+def osi_fix_type(file_type, filename):
+    """The file type `krunner osi -type` should be given for a filtered /osi/ view.
+
+    The view's own type, or, for a view of one file name, the type that name belongs
+    to. Both come from the query string and the result is pasted into a shell, so it
+    is only ever a label kospex knows. A name no extractor claims is the catch-all
+    type, which has nothing to scan, so it gives None, as does anything unknown."""
+    label = file_type or (type_label(filename) if filename else None)
+    if label not in known_type_labels() or label == known_type_labels()[-1]:
+        return None
+    return label
+
+
+def osi_fix_commands(scope_id, repo_id=None, file_type=None):
     """
     The /osi/ "To fix, run:" values: osi_cmd for the page's scope, and
     repo_dir, where `kospex sca` must be run from -- the clone path for one
     repo (org is decoded, so a nested group keeps its real '/'), otherwise
     placeholders. Both are pasted into a shell, so they go through
-    safe_scope_id().
+    safe_scope_id(). With file_type (from osi_fix_type), osi_cmd is limited to that
+    type and the label is quoted, since many hold spaces, a `*` or brackets.
     """
     repo_dir = "$KOSPEX_CODE/SERVER/ORG/REPO"
     if parsed := KospexUtils.parse_repo_id(safe_scope_id(repo_id, placeholder=None)):
         repo_dir = f"$KOSPEX_CODE/{parsed['git_server']}/{parsed['org']}/{parsed['repo']}"
-    return {
-        "osi_cmd": f"krunner osi {safe_scope_id(scope_id)}" if scope_id else "krunner osi -all",
-        "repo_dir": repo_dir,
-    }
+    osi_cmd = f"krunner osi {safe_scope_id(scope_id)}" if scope_id else "krunner osi -all"
+    if file_type:
+        osi_cmd += f" -type {shlex.quote(file_type)}"
+    return {"osi_cmd": osi_cmd, "repo_dir": repo_dir}
 
 
 # A file path that is safe to paste into a shell as a bare word: no spaces, quotes, `;`, `|`, `$`

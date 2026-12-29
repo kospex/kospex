@@ -11,7 +11,9 @@ The format of this changelog is based on [Keep a Changelog](https://keepachangel
   saved rows, their entries in the extraction record and the repo's examined time are left
   as they were, and the CSV export carries the type in its name, so a full `-all` export
   is never overwritten. It cannot be combined with `-next`
-  ([#578](https://github.com/kospex/kospex/issues/578)).
+  ([#578](https://github.com/kospex/kospex/issues/578)). On a filtered `/osi/` view,
+  "show how" under the "not yet scanned" line gives this command for that view's type,
+  with the label quoted for the shell; it is only ever a type kospex knows.
 
 - **`kospex sca -dependabot` shows what it is doing.** It prints `Enriching N alerts from
   FILE...` when it starts, reports `25 of N alerts enriched...`, and on a terminal prints
