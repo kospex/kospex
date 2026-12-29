@@ -42,6 +42,29 @@ You can also scope it to a server, org or repo:
 krunner osi GIT_SERVER~ORG~REPO
 ```
 
+### One file type
+
+`-type` scans one type of dependency file, by the label the `/osi/` summary shows
+(`go.mod`, `package.json`, `requirements files`). Use it when `/osi/` reports files of
+one type not yet scanned and you do not want to scan the rest again:
+
+```bash
+krunner osi -all -type go.mod
+krunner osi -all -type 'requirements files'
+krunner osi GIT_SERVER~ORG -type '*.csproj'
+```
+
+Quote the label. Many hold spaces, a `*` or brackets (`'build.gradle(.kts)'`) that the
+shell would otherwise act on; single quotes are safest. The case of the label does not
+matter, and an unknown one lists the valid labels.
+Files of other types are not read and their saved rows are left as they are. A repo
+that has been examined keeps its record for the other types and its examined time, so
+`-next` still treats it as only partly scanned; a repo never examined gets no record.
+The CSV export is named for the scope and the type, with punctuation and spaces turned
+into `-` (`go.mod` gives `OSI-all-go-mod.csv`, `'*.csproj'` gives `OSI-all-csproj.csv`), so it
+never replaces the full `-all` export. It cannot be combined with `-next`, which works a
+queue of whole repositories.
+
 If a repo runs off a non-default branch (e.g. `development` rather than `main`),
 see [Scanning a non-default branch](branch-aware-sync) for how to get an
 accurate inventory.

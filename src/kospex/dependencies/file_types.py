@@ -4,7 +4,7 @@ Pure: it works on file rows already read from the database.
 """
 import os
 
-from kospex.extractors.registry import Kind, classify
+from kospex.extractors.registry import REGISTRY, Kind, classify
 
 # Kinds recognised but not a package source kospex scans (so not "awaiting a parser").
 NOT_A_SOURCE_KINDS = {"sca_config", "lockfile"}
@@ -15,6 +15,15 @@ def type_label(provider):
     """The type label dependency_file_types() groups a path under."""
     entry = classify(provider or "").extractor
     return entry.label if entry else _UNRECOGNISED_LABEL
+
+
+def known_type_labels():
+    """Every label type_label() can return: the registry's, then the catch-all."""
+    labels = []
+    for entry in REGISTRY:
+        if entry.label not in labels:
+            labels.append(entry.label)
+    return [*labels, _UNRECOGNISED_LABEL]
 
 
 def dependency_file_types(files):

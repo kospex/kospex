@@ -6,6 +6,13 @@ The format of this changelog is based on [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **`krunner osi -type` scans one file type.** `krunner osi -all -type go.mod` (or a scope)
+  parses only that type's files, using the labels the `/osi/` summary shows. Other files'
+  saved rows, their entries in the extraction record and the repo's examined time are left
+  as they were, and the CSV export carries the type in its name, so a full `-all` export
+  is never overwritten. It cannot be combined with `-next`
+  ([#578](https://github.com/kospex/kospex/issues/578)).
+
 - **`kospex sca -dependabot` shows what it is doing.** It prints `Enriching N alerts from
   FILE...` when it starts, reports `25 of N alerts enriched...`, and on a terminal prints
   a line of dots above each report, one for each request that goes to deps.dev or OSV

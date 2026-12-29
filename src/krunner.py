@@ -6,6 +6,7 @@ This is the kospex runner tool - run the same command or queries on all repos.
 import glob
 import os
 import os.path
+import re
 import shlex
 import shutil
 import sqlite3
@@ -38,6 +39,7 @@ from kospex.habitat_config import HabitatConfig
 from kospex.extractors.workflows import extract_workflow_actions
 from kospex.extractors.pnpm import extract_pnpm_lock
 from kospex.extractors.registry import resolve_parser
+from kospex.dependencies.file_types import known_type_labels, type_label
 from kospex.osi_extract import extract_repo
 
 # Initialize Kospex environment with logging
@@ -1093,7 +1095,23 @@ def dependencies(csv):
         KrunnerUtils.write_dict_to_csv(filename, results)
 
 
-def _record_osi_outcomes(outcomes_by_repo):
+def _resolve_osi_type(wanted):
+    """The canonical type label for what the user typed, ignoring case, or None."""
+    for label in known_type_labels():
+        if label.lower() == wanted.strip().lower():
+            return label
+    return None
+
+
+def _osi_export_scope(scope, file_type):
+    """The scope part of an OSI export name. A typed run carries its type, or
+    `-all -type go.mod` would overwrite the full `-all` export."""
+    if not file_type:
+        return scope
+    return f"{scope}-{re.sub(r'[^A-Za-z0-9]+', '-', file_type).strip('-')}"
+
+
+def _record_osi_outcomes(outcomes_by_repo, file_type=None):
     """Record what each repository's files produced, so `-next` can see it.
 
     Without this a full `osi -all` run would leave the queue untouched, and
@@ -1105,10 +1123,24 @@ def _record_osi_outcomes(outcomes_by_repo):
     bookkeeping, and a repository going unrecorded only costs it being scanned
     again sooner than it needed to be.
     """
-    from kospex.osi_queue import record_outcome
+    from kospex.osi_queue import get_outcome, record_outcome
 
     for repo_id, outcomes in outcomes_by_repo.items():
         try:
+            if file_type:
+                # A typed run saw only its own type. Merge into what is on record,
+                # dropping the type's earlier entries (a file may be gone), and keep
+                # the examined time: the repository was only partly scanned, so
+                # `-next` must not read it as current. One never examined gets no
+                # record, for the same reason.
+                existing = get_outcome(kospex.kospex_db, repo_id)
+                if existing is None:
+                    continue
+                kept = {path: outcome for path, outcome in existing["files"].items()
+                        if type_label(path) != file_type}
+                record_outcome(kospex.kospex_db, repo_id, {**kept, **outcomes},
+                               when=existing["examined_at"])
+                continue
             record_outcome(kospex.kospex_db, repo_id, outcomes)
         except Exception as e:                   # noqa: BLE001
             log.warning("could not record the osi outcome for %s: %s", repo_id, e)
@@ -1208,16 +1240,27 @@ def _echo_staleness_bound(batch_size, request_id):
 @click.option("-enrich/-no-enrich", "enrich", default=None,
               help="Look packages up on deps.dev, or only parse and save them. "
                    "Overrides KOSPEX_DEPS_ENRICH (default: enrich).")
+@click.option("-type", "file_type", type=click.STRING, default=None,
+              help="Scan only one file type, by the label /osi/ shows. Quote the "
+                   "label (see the examples above). Not with -next.")
 # @click.option('-save', is_flag=True, default=False, help="Save to kospex DB. (Default: False)")
 # @click.option('-verbose', is_flag=True, default=False, help="Verbose output. (Default: False)")
 @click.argument("request_id", required=False, type=click.STRING)
-def osi(all, next_, write_csv, max_seconds, enrich, request_id):
+def osi(all, next_, write_csv, max_seconds, enrich, file_type, request_id):
     """
     Run an opensource inventory process.
     Find all dependency files, extract their names and versions,
     display the results
 
     A request_id can be GIT_SERVER, GIT_SERVER~ORG, GIT_SERVER~ORG~REPO
+
+    -type scans one file type, by the label the /osi/ summary shows. Quote the
+    label: many hold spaces, a * or brackets that the shell acts on. Case is ignored.
+
+    \b
+      krunner osi -all -type go.mod
+      krunner osi -all -type 'requirements files'
+      krunner osi GIT_SERVER~ORG -type '*.csproj'
 
     With -no-enrich, or KOSPEX_DEPS_ENRICH=false, nothing is looked up: rows
     are saved as not checked, except that rows already looked up at the same
@@ -1252,6 +1295,18 @@ def osi(all, next_, write_csv, max_seconds, enrich, request_id):
         console.log("Error: -next and -all are mutually exclusive")
         console.log("-all scans everything now; -next scans a slice, for a schedule")
         sys.exit(1)
+
+    if file_type is not None:
+        if next_ is not None:
+            console.log("Error: -type and -next are mutually exclusive")
+            console.log("-next works a queue of whole repositories; -type scans part of one")
+            sys.exit(1)
+        resolved = _resolve_osi_type(file_type)
+        if resolved is None:
+            console.log(f"Error: '{file_type}' is not a file type kospex knows")
+            console.log("Use a label from the /osi/ summary: " + ", ".join(known_type_labels()))
+            sys.exit(1)
+        file_type = resolved
 
     if next_ is not None:
         if not enrich:
@@ -1326,7 +1381,8 @@ def osi(all, next_, write_csv, max_seconds, enrich, request_id):
     for r in repos:
         console.log(f"Running OSI on {r['_repo_id']} ...\n")
         reqs, outcomes = extract_repo(
-            r["_repo_id"], kospex.kospex_query, kdeps, echo=console.print)
+            r["_repo_id"], kospex.kospex_query, kdeps, echo=console.print,
+            file_type=file_type)
         outcomes_by_repo[r["_repo_id"]] = outcomes
         results.extend(reqs)
         for provider, outcome in sorted(outcomes.items()):
@@ -1341,7 +1397,7 @@ def osi(all, next_, write_csv, max_seconds, enrich, request_id):
     # nothing" is exactly the fact worth keeping -- an estate with no parseable
     # dependencies would otherwise leave no trace of having been scanned, and
     # `-next` would queue every repository again.
-    _record_osi_outcomes(outcomes_by_repo)
+    _record_osi_outcomes(outcomes_by_repo, file_type=file_type)
 
     if not results or len(results) == 0:
         console.print("No results", style="red")
@@ -1357,6 +1413,8 @@ def osi(all, next_, write_csv, max_seconds, enrich, request_id):
         scope = "all"
     else:
         scope = request_id
+
+    scope = _osi_export_scope(scope, file_type)
 
     # Generate filename using assessment type
     filename = AssessmentTypes.generate_filename(AssessmentTypes.OSI, scope)
