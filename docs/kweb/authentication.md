@@ -106,14 +106,18 @@ the files under `/static/` need no login.
 Every method other than `GET`, `HEAD` and `OPTIONS` must send an `Origin` header that
 matches the scheme and `Host` of the request, or it gets `403`. The one exception is a
 request to `/api/` with a valid bearer token. Browsers send `Origin` themselves. A
-script that posts anywhere else, including to `/login`, has to add it. A reverse proxy
-has to keep them matching, or logging in fails with `403`.
+script that posts anywhere else, including to `/login`, has to add it.
 
 ## Docker
 
 The generated passphrase is in the container's console output (`docker logs`). To keep
 one passphrase, set `KOSPEX_WEB_PASSPHRASE` in the container's environment, or in
 `kospex.auth.env` in its kospex home.
+
+If the browser reaches the container by a name or address other than `localhost`, add
+it to `KOSPEX_WEB_ALLOWED_HOSTS`; see [Web UI access](../configuration#web-ui-access).
+That is for reaching kweb on your own machine. kweb is meant to run on localhost only,
+not on a network.
 
 ## Several kwebs on different ports
 

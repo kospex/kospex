@@ -138,6 +138,31 @@ Put them in that file rather than `kospex.env`: its values are never copied into
 environment, and kweb refuses to start if other users can access it (not checked on
 Windows). See [Web UI authentication](kweb/authentication).
 
+## Web UI access
+
+| Setting | Default | What it does |
+|---|---|---|
+| `KOSPEX_WEB_ALLOWED_HOSTS` | none | Extra host names or IP addresses kweb answers to, comma-separated |
+
+> **Warning: run kweb on localhost only.** kweb is built to be used from a browser on
+> the same machine, at `http://localhost:8000`. Other host names and IP addresses are
+> supported only for running kweb in Docker or [WSL](windows-wsl), where the
+> browser reaches it through the container's or WSL's address. Don't use this setting
+> to put kweb on a network or the internet.
+
+kweb always answers to `127.0.0.1` and `localhost`. A request that uses any other
+name, in the `Host` header, gets `400 Invalid host header`. This stops a website
+reaching a local kweb by pointing its own hostname at `127.0.0.1` (DNS rebinding).
+
+When kweb runs in Docker or WSL and the browser has to use another name or address,
+list it here, as in `KOSPEX_WEB_ALLOWED_HOSTS=kweb,172.28.0.5` for a Compose service
+name and a WSL address. Ports are not part of the
+match. A wildcard must be a leading `*.`, as in `*.example.com`; any other wildcard is
+ignored with a warning. `*` on its own turns the check off, which kweb also warns
+about. This setting doesn't change the address kweb listens on: for that, start it
+with `kweb --host`. Restart kweb after changing it. See
+[Running kospex on Windows (WSL2)](windows-wsl#the-web-ui) for an example.
+
 ## Logging
 
 | Setting | Default | What it does |
